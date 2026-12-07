@@ -1,0 +1,630 @@
+import {
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
+import { relations, sql } from "drizzle-orm";
+
+/* ------------------------------------------------------------------ */
+/* Enums                                                               */
+/* ------------------------------------------------------------------ */
+
+export const projectStatusEnum = pgEnum("project_status", [
+  "tentative",
+  "confirmed",
+  "planning",
+  "in_preparation",
+  "in_production",
+  "live",
+  "completed",
+  "cancelled",
+  "on_hold",
+]);
+
+export const priorityEnum = pgEnum("priority", ["low", "medium", "high", "critical"]);
+
+export const projectTypeEnum = pgEnum("project_type", [
+  "corporate",
+  "concert",
+  "festival",
+  "conference",
+  "exhibition",
+  "broadcast",
+  "theatre",
+  "sports",
+  "worship",
+  "activation",
+  "other",
+]);
+
+export const milestonePhaseEnum = pgEnum("milestone_phase", [
+  "load_in",
+  "setup",
+  "rehearsal",
+  "show",
+  "strike",
+  "load_out",
+  "custom",
+]);
+
+export const milestoneStatusEnum = pgEnum("milestone_status", [
+  "pending",
+  "in_progress",
+  "completed",
+  "at_risk",
+  "cancelled",
+]);
+
+export const assignmentStatusEnum = pgEnum("assignment_status", [
+  "tentative",
+  "planned",
+  "confirmed",
+  "active",
+  "completed",
+  "cancelled",
+]);
+
+export const employeeStatusEnum = pgEnum("employee_status", ["active", "on_leave", "inactive"]);
+
+export const employmentTypeEnum = pgEnum("employment_type", [
+  "full_time",
+  "part_time",
+  "contract",
+  "freelance",
+]);
+
+export const changeTypeEnum = pgEnum("change_type", [
+  "created",
+  "updated",
+  "dates_changed",
+  "extended",
+  "shortened",
+  "role_changed",
+  "reassigned",
+  "cancelled",
+  "restored",
+  "status_changed",
+  "notes_updated",
+]);
+
+export const availabilityTypeEnum = pgEnum("availability_type", [
+  "leave",
+  "training",
+  "unavailable",
+  "travel",
+  "partial",
+]);
+
+export const availabilityStatusEnum = pgEnum("availability_status", [
+  "pending",
+  "approved",
+  "declined",
+]);
+
+export const notificationTypeEnum = pgEnum("notification_type", [
+  "conflict",
+  "assignment",
+  "project",
+  "reminder",
+  "system",
+]);
+
+export const designationCategoryEnum = pgEnum("designation_category", [
+  "management",
+  "production",
+  "technical",
+  "operations",
+  "creative",
+]);
+
+/* ------------------------------------------------------------------ */
+/* Identity & RBAC                                                     */
+/* ------------------------------------------------------------------ */
+
+export const roles = pgTable(
+  "roles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    key: varchar("key", { length: 64 }).notNull(),
+    name: varchar("name", { length: 120 }).notNull(),
+    description: text("description"),
+    isSystem: boolean("is_system").notNull().default(false),
+    rank: integer("rank").notNull().default(100),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("roles_key_uq").on(t.key)],
+);
+
+export const permissions = pgTable(
+  "permissions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    key: varchar("key", { length: 80 }).notNull(),
+    name: varchar("name", { length: 120 }).notNull(),
+    group: varchar("group", { length: 60 }).notNull(),
+    description: text("description"),
+  },
+  (t) => [uniqueIndex("permissions_key_uq").on(t.key)],
+);
+
+export const rolePermissions = pgTable(
+  "role_permissions",
+  {
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => roles.id, { onDelete: "cascade" }),
+    permissionId: uuid("permission_id")
+      .notNull()
+      .references(() => permissions.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.roleId, t.permissionId] })],
+);
+
+export const departments = pgTable(
+  "departments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 120 }).notNull(),
+    code: varchar("code", { length: 16 }).notNull(),
+    color: varchar("color", { length: 24 }).notNull().default("#6366f1"),
+    description: text("description"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("departments_name_uq").on(t.name), uniqueIndex("departments_code_uq").on(t.code)],
+);
+
+export const designations = pgTable(
+  "designations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 120 }).notNull(),
+    category: designationCategoryEnum("category").notNull().default("technical"),
+    color: varchar("color", { length: 24 }).notNull().default("#64748b"),
+    description: text("description"),
+    isManagerial: boolean("is_managerial").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("designations_name_uq").on(t.name)],
+);
+
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: varchar("email", { length: 254 }).notNull(),
+    name: varchar("name", { length: 160 }).notNull(),
+    passwordHash: text("password_hash").notNull(),
+    roleId: uuid("role_id")
+      .notNull()
+      .references(() => roles.id, { onDelete: "restrict" }),
+    employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+    isActive: boolean("is_active").notNull().default(true),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("users_email_uq").on(t.email), uniqueIndex("users_employee_uq").on(t.employeeId)],
+);
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: text("token_hash").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    ipAddress: varchar("ip_address", { length: 64 }),
+    userAgent: text("user_agent"),
+  },
+  (t) => [uniqueIndex("sessions_token_uq").on(t.tokenHash), index("sessions_user_idx").on(t.userId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* People                                                              */
+/* ------------------------------------------------------------------ */
+
+export const skills = pgTable(
+  "skills",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 120 }).notNull(),
+    category: varchar("category", { length: 60 }).notNull().default("general"),
+  },
+  (t) => [uniqueIndex("skills_name_uq").on(t.name)],
+);
+
+export const employees = pgTable(
+  "employees",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeCode: varchar("employee_code", { length: 24 }).notNull(),
+    firstName: varchar("first_name", { length: 80 }).notNull(),
+    lastName: varchar("last_name", { length: 80 }).notNull(),
+    email: varchar("email", { length: 254 }).notNull(),
+    phone: varchar("phone", { length: 40 }),
+    designationId: uuid("designation_id")
+      .notNull()
+      .references(() => designations.id, { onDelete: "restrict" }),
+    departmentId: uuid("department_id")
+      .notNull()
+      .references(() => departments.id, { onDelete: "restrict" }),
+    status: employeeStatusEnum("status").notNull().default("active"),
+    employmentType: employmentTypeEnum("employment_type").notNull().default("full_time"),
+    weeklyCapacityHours: integer("weekly_capacity_hours").notNull().default(40),
+    location: varchar("location", { length: 120 }),
+    timezone: varchar("timezone", { length: 64 }).notNull().default("UTC"),
+    hireDate: date("hire_date"),
+    avatarColor: varchar("avatar_color", { length: 24 }).notNull().default("#6366f1"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("employees_code_uq").on(t.employeeCode),
+    uniqueIndex("employees_email_uq").on(t.email),
+    index("employees_designation_idx").on(t.designationId),
+    index("employees_department_idx").on(t.departmentId),
+    index("employees_status_idx").on(t.status),
+  ],
+);
+
+export const employeeSkills = pgTable(
+  "employee_skills",
+  {
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    skillId: uuid("skill_id")
+      .notNull()
+      .references(() => skills.id, { onDelete: "cascade" }),
+    level: integer("level").notNull().default(3),
+    yearsExperience: numeric("years_experience", { precision: 4, scale: 1 }),
+  },
+  (t) => [primaryKey({ columns: [t.employeeId, t.skillId] })],
+);
+
+export const employeeAvailability = pgTable(
+  "employee_availability",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    type: availabilityTypeEnum("type").notNull().default("leave"),
+    status: availabilityStatusEnum("status").notNull().default("approved"),
+    reason: text("reason"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("availability_employee_dates_idx").on(t.employeeId, t.startDate, t.endDate),
+    check("availability_dates_ck", sql`${t.startDate} <= ${t.endDate}`),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Clients, venues & projects                                          */
+/* ------------------------------------------------------------------ */
+
+export const clients = pgTable(
+  "clients",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 160 }).notNull(),
+    contactName: varchar("contact_name", { length: 120 }),
+    email: varchar("email", { length: 254 }),
+    phone: varchar("phone", { length: 40 }),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("clients_name_uq").on(t.name)],
+);
+
+export const venues = pgTable(
+  "venues",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 160 }).notNull(),
+    city: varchar("city", { length: 100 }),
+    country: varchar("country", { length: 100 }),
+    address: text("address"),
+    capacity: integer("capacity"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("venues_name_city_uq").on(t.name, t.city)],
+);
+
+export const projects = pgTable(
+  "projects",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectCode: varchar("project_code", { length: 32 }).notNull(),
+    name: varchar("name", { length: 200 }).notNull(),
+    clientId: uuid("client_id").references(() => clients.id, { onDelete: "set null" }),
+    venueId: uuid("venue_id").references(() => venues.id, { onDelete: "set null" }),
+    projectType: projectTypeEnum("project_type").notNull().default("corporate"),
+    status: projectStatusEnum("status").notNull().default("tentative"),
+    priority: priorityEnum("priority").notNull().default("medium"),
+    description: text("description"),
+    notes: text("notes"),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    loadInDate: date("load_in_date"),
+    setupDate: date("setup_date"),
+    rehearsalDate: date("rehearsal_date"),
+    showDate: date("show_date"),
+    strikeDate: date("strike_date"),
+    loadOutDate: date("load_out_date"),
+    timezone: varchar("timezone", { length: 64 }).notNull().default("UTC"),
+    color: varchar("color", { length: 24 }),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("projects_code_uq").on(t.projectCode),
+    index("projects_status_idx").on(t.status),
+    index("projects_dates_idx").on(t.startDate, t.endDate),
+    index("projects_archived_idx").on(t.archivedAt),
+    index("projects_client_idx").on(t.clientId),
+    check("projects_dates_ck", sql`${t.startDate} <= ${t.endDate}`),
+  ],
+);
+
+export const projectMilestones = pgTable(
+  "project_milestones",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 200 }).notNull(),
+    description: text("description"),
+    phase: milestonePhaseEnum("phase").notNull().default("custom"),
+    status: milestoneStatusEnum("status").notNull().default("pending"),
+    startAt: timestamp("start_at", { withTimezone: true }).notNull(),
+    endAt: timestamp("end_at", { withTimezone: true }),
+    allDay: boolean("all_day").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("milestones_project_idx").on(t.projectId, t.startAt)],
+);
+
+export const projectStaffingRequirements = pgTable(
+  "project_staffing_requirements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    designationId: uuid("designation_id")
+      .notNull()
+      .references(() => designations.id, { onDelete: "restrict" }),
+    requiredCount: integer("required_count").notNull().default(1),
+    notes: text("notes"),
+  },
+  (t) => [
+    uniqueIndex("staffing_req_uq").on(t.projectId, t.designationId),
+    check("staffing_required_positive_ck", sql`${t.requiredCount} >= 0`),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Assignments & immutable history                                     */
+/* ------------------------------------------------------------------ */
+
+export const projectAssignments = pgTable(
+  "project_assignments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "restrict" }),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "restrict" }),
+    designationId: uuid("designation_id")
+      .notNull()
+      .references(() => designations.id, { onDelete: "restrict" }),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    status: assignmentStatusEnum("status").notNull().default("planned"),
+    isLead: boolean("is_lead").notNull().default(false),
+    notes: text("notes"),
+    assignedById: uuid("assigned_by_id").references(() => users.id, { onDelete: "set null" }),
+    overrideConflicts: boolean("override_conflicts").notNull().default(false),
+    overrideReason: text("override_reason"),
+    version: integer("version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("assignments_employee_dates_idx").on(t.employeeId, t.startDate, t.endDate),
+    index("assignments_project_dates_idx").on(t.projectId, t.startDate, t.endDate),
+    index("assignments_status_idx").on(t.status),
+    index("assignments_designation_idx").on(t.designationId),
+    check("assignments_dates_ck", sql`${t.startDate} <= ${t.endDate}`),
+  ],
+);
+
+/**
+ * Immutable, append-only record of every assignment mutation.
+ * UPDATE / DELETE is blocked by a database trigger (see drizzle/0001_immutability.sql).
+ */
+export const assignmentChangeEvents = pgTable(
+  "assignment_change_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    assignmentId: uuid("assignment_id")
+      .notNull()
+      .references(() => projectAssignments.id, { onDelete: "restrict" }),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "restrict" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "restrict" }),
+    changeType: changeTypeEnum("change_type").notNull(),
+    previousEmployeeId: uuid("previous_employee_id").references(() => employees.id, {
+      onDelete: "restrict",
+    }),
+    newEmployeeId: uuid("new_employee_id").references(() => employees.id, { onDelete: "restrict" }),
+    previousRoleId: uuid("previous_role_id").references(() => designations.id, {
+      onDelete: "restrict",
+    }),
+    newRoleId: uuid("new_role_id").references(() => designations.id, { onDelete: "restrict" }),
+    previousStartDate: date("previous_start_date"),
+    newStartDate: date("new_start_date"),
+    previousEndDate: date("previous_end_date"),
+    newEndDate: date("new_end_date"),
+    previousStatus: assignmentStatusEnum("previous_status"),
+    newStatus: assignmentStatusEnum("new_status"),
+    previousNotes: text("previous_notes"),
+    newNotes: text("new_notes"),
+    reason: text("reason"),
+    overrideConflicts: boolean("override_conflicts").notNull().default(false),
+    conflictSummary: jsonb("conflict_summary"),
+    metadata: jsonb("metadata"),
+    changedById: uuid("changed_by_id").references(() => users.id, { onDelete: "set null" }),
+    changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+    requestId: varchar("request_id", { length: 64 }),
+  },
+  (t) => [
+    index("change_events_assignment_idx").on(t.assignmentId, t.changedAt),
+    index("change_events_employee_idx").on(t.employeeId, t.changedAt),
+    index("change_events_project_idx").on(t.projectId, t.changedAt),
+    index("change_events_changed_at_idx").on(t.changedAt),
+    index("change_events_changed_by_idx").on(t.changedById),
+    index("change_events_type_idx").on(t.changeType),
+  ],
+);
+
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    action: varchar("action", { length: 80 }).notNull(),
+    entityType: varchar("entity_type", { length: 60 }).notNull(),
+    entityId: uuid("entity_id"),
+    summary: text("summary"),
+    before: jsonb("before"),
+    after: jsonb("after"),
+    ipAddress: varchar("ip_address", { length: 64 }),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("audit_entity_idx").on(t.entityType, t.entityId),
+    index("audit_created_idx").on(t.createdAt),
+    index("audit_actor_idx").on(t.actorId),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Notifications, settings, saved views                                */
+/* ------------------------------------------------------------------ */
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: notificationTypeEnum("type").notNull().default("system"),
+    title: varchar("title", { length: 200 }).notNull(),
+    body: text("body"),
+    link: text("link"),
+    entityType: varchar("entity_type", { length: 60 }),
+    entityId: uuid("entity_id"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("notifications_user_idx").on(t.userId, t.readAt, t.createdAt)],
+);
+
+export const settings = pgTable("settings", {
+  key: varchar("key", { length: 100 }).primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedById: uuid("updated_by_id").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const savedCalendarViews = pgTable(
+  "saved_calendar_views",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 120 }).notNull(),
+    config: jsonb("config").notNull(),
+    isDefault: boolean("is_default").notNull().default(false),
+    isShared: boolean("is_shared").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("saved_views_user_name_uq").on(t.userId, t.name)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Relations                                                           */
+/* ------------------------------------------------------------------ */
+
+export const employeeRelations = relations(employees, ({ one, many }) => ({
+  designation: one(designations, {
+    fields: [employees.designationId],
+    references: [designations.id],
+  }),
+  department: one(departments, { fields: [employees.departmentId], references: [departments.id] }),
+  skills: many(employeeSkills),
+  assignments: many(projectAssignments),
+  availability: many(employeeAvailability),
+}));
+
+export const projectRelations = relations(projects, ({ one, many }) => ({
+  client: one(clients, { fields: [projects.clientId], references: [clients.id] }),
+  venue: one(venues, { fields: [projects.venueId], references: [venues.id] }),
+  milestones: many(projectMilestones),
+  assignments: many(projectAssignments),
+  staffing: many(projectStaffingRequirements),
+}));
+
+export const assignmentRelations = relations(projectAssignments, ({ one }) => ({
+  project: one(projects, { fields: [projectAssignments.projectId], references: [projects.id] }),
+  employee: one(employees, { fields: [projectAssignments.employeeId], references: [employees.id] }),
+  role: one(designations, {
+    fields: [projectAssignments.designationId],
+    references: [designations.id],
+  }),
+}));
+
+export type Employee = typeof employees.$inferSelect;
+export type Project = typeof projects.$inferSelect;
+export type Assignment = typeof projectAssignments.$inferSelect;
+export type AssignmentChangeEvent = typeof assignmentChangeEvents.$inferSelect;
+export type UserRow = typeof users.$inferSelect;
+export type Role = typeof roles.$inferSelect;

@@ -1,0 +1,363 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import {
+  ChevronLeft,
+  ChevronRight,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Users,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input, Select } from "@/components/ui/input";
+import { Avatar, Progress } from "@/components/ui/controls";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { EmptyState, PageHeader, Spinner, Td, Th, TableShell, Tr } from "@/components/ui/layout-bits";
+import { EmployeeStatusBadge, RoleChip } from "@/components/status";
+import { EmployeeForm } from "@/components/forms/employee-form";
+import { useEmployee, useEmployees, useLookups } from "@/lib/queries";
+import { ApiError } from "@/lib/client";
+import { useSession } from "@/components/shell/session";
+import { can } from "@/components/shell/nav-config";
+import { EMPLOYEE_STATUS_META, type EmployeeStatus } from "@/lib/constants";
+
+const PAGE_SIZE = 24;
+
+export default function TeamPage() {
+  const user = useSession();
+  const queryClient = useQueryClient();
+  const { data: lookups } = useLookups();
+  const [search, setSearch] = React.useState("");
+  const [debounced, setDebounced] = React.useState("");
+  const [designationId, setDesignationId] = React.useState("");
+  const [departmentId, setDepartmentId] = React.useState("");
+  const [status, setStatus] = React.useState("");
+  const [page, setPage] = React.useState(1);
+  const [createOpen, setCreateOpen] = React.useState(false);
+  const [editTarget, setEditTarget] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    const timer = setTimeout(() => setDebounced(search.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const filters = React.useMemo(
+    () => ({
+      q: debounced || undefined,
+      designationId: designationId || undefined,
+      departmentId: departmentId || undefined,
+      status: status || undefined,
+      page,
+      pageSize: PAGE_SIZE,
+    }),
+    [debounced, designationId, departmentId, status, page],
+  );
+
+  const { data, isLoading, isFetching, isError, refetch } = useEmployees(filters);
+  const items = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const totalPages = data?.totalPages ?? 1;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PageHeader
+        eyebrow="Production team"
+        title="Team"
+        description="Project managers, production managers and coordinators. See who is free, who is booked and where everyone is working."
+        actions={
+          can(user, "employees.create") ? (
+            <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-3.5 w-3.5" /> Add team member
+            </Button>
+          ) : null
+        }
+      />
+
+      <Card className="p-3">
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+              placeholder="Search by name, email, code or designation…"
+              className="pl-9"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex">
+            <Select
+              value={designationId}
+              onChange={(event) => {
+                setDesignationId(event.target.value);
+                setPage(1);
+              }}
+              className="lg:w-44"
+            >
+              <option value="">All designations</option>
+              {lookups?.designations.map((designation) => (
+                <option key={designation.id} value={designation.id}>
+                  {designation.name}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={departmentId}
+              onChange={(event) => {
+                setDepartmentId(event.target.value);
+                setPage(1);
+              }}
+              className="lg:w-40"
+            >
+              <option value="">All departments</option>
+              {lookups?.departments.map((department) => (
+                <option key={department.id} value={department.id}>
+                  {department.name}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={status}
+              onChange={(event) => {
+                setStatus(event.target.value);
+                setPage(1);
+              }}
+              className="lg:w-32"
+            >
+              <option value="">Any status</option>
+              {(Object.keys(EMPLOYEE_STATUS_META) as EmployeeStatus[]).map((key) => (
+                <option key={key} value={key}>
+                  {EMPLOYEE_STATUS_META[key].label}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+        <div className="mt-2.5 flex items-center gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          {isFetching && !isLoading ? <Spinner /> : null}
+          <span>
+            {total} {total === 1 ? "person" : "people"}
+            {debounced ? ` matching “${debounced}”` : ""}
+          </span>
+        </div>
+      </Card>
+
+      {isError ? (
+        <Card className="p-6 text-sm text-rose-600">
+          Failed to load the team.{" "}
+          <button className="font-medium underline" onClick={() => refetch()}>
+            Retry
+          </button>
+        </Card>
+      ) : isLoading ? (
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 9 }).map((_, index) => (
+            <div key={index} className="pf-pulse h-24 rounded-xl bg-slate-100" />
+          ))}
+        </div>
+      ) : items.length === 0 ? (
+        <Card className="p-4">
+          <EmptyState
+            icon={<Users />}
+            title="No team members yet"
+            description={
+              debounced || designationId || departmentId || status
+                ? "Try different filters or search terms."
+                : "Add your production team to start allocating them to projects."
+            }
+            action={
+              can(user, "employees.create") ? (
+                <Button size="sm" onClick={() => setCreateOpen(true)}>
+                  <Plus className="h-3.5 w-3.5" /> Add team member
+                </Button>
+              ) : null
+            }
+          />
+        </Card>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((employee) => (
+            <Card key={employee.id} className="group p-3.5 transition-shadow hover:shadow-md">
+              <div className="flex items-start gap-3">
+                <Avatar name={employee.name} color={employee.avatarColor} size="lg" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <Link
+                        href={`/team/${employee.id}`}
+                        className="block truncate text-sm font-semibold text-slate-900 hover:text-indigo-700"
+                      >
+                        {employee.name}
+                      </Link>
+                      <div className="truncate text-[11px] text-slate-500">{employee.email}</div>
+                    </div>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 opacity-0 transition-opacity hover:bg-slate-100 hover:text-slate-700 group-hover:opacity-100"
+                        >
+                          <MoreHorizontal className="h-4 w-4" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem asChild>
+                          <Link href={`/team/${employee.id}`}>Open profile</Link>
+                        </DropdownMenuItem>
+                        {can(user, "employees.update") ? (
+                          <DropdownMenuItem onSelect={() => setEditTarget(employee.id)}>
+                            <Pencil className="h-4 w-4" /> Edit team member
+                          </DropdownMenuItem>
+                        ) : null}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <RoleChip name={employee.designationName} color={employee.designationColor} />
+                    <EmployeeStatusBadge status={employee.status} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-2.5 text-center">
+                <div>
+                  <div className="text-[15px] font-semibold text-slate-900">{employee.activeAssignments}</div>
+                  <div className="text-[9px] uppercase tracking-wide text-slate-400">Active</div>
+                </div>
+                <div>
+                  <div className="text-[15px] font-semibold text-slate-900">{employee.upcomingAssignments}</div>
+                  <div className="text-[9px] uppercase tracking-wide text-slate-400">Upcoming</div>
+                </div>
+                <div>
+                  <div className="text-[15px] font-semibold text-slate-900">{employee.utilization}%</div>
+                  <div className="text-[9px] uppercase tracking-wide text-slate-400">Utilised</div>
+                </div>
+              </div>
+
+              <div className="mt-2">
+                <Progress
+                  value={employee.utilization}
+                  barClassName={
+                    employee.utilization >= 90 ? "bg-rose-500" : employee.utilization >= 70 ? "bg-amber-500" : "bg-emerald-500"
+                  }
+                />
+              </div>
+
+              {employee.skills.length ? (
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {employee.skills.slice(0, 4).map((skill) => (
+                    <span
+                      key={skill}
+                      className="rounded bg-slate-50 px-1.5 py-0.5 text-[9px] font-medium text-slate-500 ring-1 ring-inset ring-slate-200"
+                    >
+                      {skill}
+                    </span>
+                  ))}
+                  {employee.skills.length > 4 ? (
+                    <span className="px-1 py-0.5 text-[9px] text-slate-400">+{employee.skills.length - 4}</span>
+                  ) : null}
+                </div>
+              ) : null}
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {totalPages > 1 ? (
+        <div className="flex items-center justify-between text-xs text-slate-500">
+          <span>
+            Page {page} of {totalPages} · {total} people
+          </span>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="icon-sm" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              disabled={page >= totalPages}
+              onClick={() => setPage((value) => value + 1)}
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent size="lg">
+          <DialogHeader>
+            <DialogTitle>Add team member</DialogTitle>
+            <DialogDescription>Create a personnel profile that can be allocated to productions.</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <EmployeeForm
+              onCancel={() => setCreateOpen(false)}
+              onSuccess={() => {
+                setCreateOpen(false);
+                toast.success("Team member added.");
+                queryClient.invalidateQueries({ queryKey: ["employees"] });
+              }}
+            />
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!editTarget} onOpenChange={(open) => !open && setEditTarget(null)}>
+        <DialogContent size="lg">
+          <DialogHeader>
+            <DialogTitle>Edit team member</DialogTitle>
+            <DialogDescription>Update role, capacity, skills and contact details.</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            {editTarget ? (
+              <EmployeeEditLoader
+                id={editTarget}
+                onCancel={() => setEditTarget(null)}
+                onSuccess={() => {
+                  setEditTarget(null);
+                  toast.success("Team profile updated.");
+                  queryClient.invalidateQueries({ queryKey: ["employees"] });
+                  queryClient.invalidateQueries({ queryKey: ["employee", editTarget] });
+                }}
+              />
+            ) : null}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function EmployeeEditLoader({
+  id,
+  onCancel,
+  onSuccess,
+}: {
+  id: string;
+  onCancel: () => void;
+  onSuccess: () => void;
+}) {
+  const { data, isLoading, isError } = useEmployee(id);
+
+  if (isLoading) return <div className="pf-pulse h-64 rounded-xl bg-slate-100" />;
+  if (isError || !data) return <p className="text-xs text-rose-600">Unable to load this team profile.</p>;
+  return <EmployeeForm employee={data} onCancel={onCancel} onSuccess={onSuccess} />;
+}

@@ -1,0 +1,103 @@
+# ProductionFlow — Quick Start
+
+A simple scheduling calendar for a production team: **Project Manager**, **Production Manager**, **Production Coordinator** and **Project Coordinator**.
+
+The workspace starts empty on purpose. No demo projects, no demo people, no demo bookings.
+
+---
+
+## 1. Sign in
+
+Open `http://localhost:3000` and sign in with:
+
+| Email | Password |
+|---|---|
+| `admin@productionflow.io` | `Production@123` |
+
+Change the password in **Settings → Security** after your first sign-in.
+
+---
+
+## 2. Add your team
+
+1. Open **Team** in the sidebar.
+2. Click **Add team member**.
+3. Enter their name, email and **designation**.
+4. Save.
+
+Add as many people as you need. Only the four production roles are available:
+
+| Designation | Use it for |
+|---|---|
+| Project Manager | Owns the project, dates and budget. |
+| Production Manager | Runs production staffing and scheduling. |
+| Production Coordinator | Maintains the schedule and availability. |
+| Project Coordinator | Coordinates assigned projects with the team. |
+
+The same people can also be given a login later from **Administration → Users** (admin only).
+
+---
+
+## 3. Create a production
+
+1. Open **Projects**.
+2. Click **New project**.
+3. Give it a name, start date, end date and status.
+4. Save.
+
+A project is simply a timeline that people can be scheduled onto. Client, venue and budget details are optional.
+
+---
+
+## 4. Schedule someone
+
+1. Open **Calendar**. The default **Team** view lists every person and their bookings for the week.
+2. Click **Schedule someone**.
+3. Choose the project, the person and the dates.
+4. Save.
+
+The form checks leave and existing bookings before it saves. If there is a clash, it explains the problem instead of silently double-booking the person.
+
+---
+
+## Everyday use
+
+| Task | How |
+|---|---|
+| See who is busy | Calendar → **Team** view |
+| See a wider timeline | Switch to **Week**, **Month** or **Timeline** |
+| Move a booking | Drag the coloured bar to new dates |
+| Extend a booking | Drag the right edge of the bar |
+| Filter the calendar | Use **Filters** for project, person, designation or status |
+| Save a common view | **Views → Save current view** |
+| Review changes | **History** — every change is permanent and attributed |
+| Add leave or travel | Open the person from **Team**, then **Availability** |
+
+## Roles at a glance
+
+- **Project Manager** — full project and scheduling control on their projects.
+- **Production Manager** — scheduling and availability, but cannot override blocking conflicts.
+- **Production Coordinator** — day-to-day scheduling and availability updates.
+- **Project Coordinator** — read-only visibility of assigned projects and schedules.
+
+Permissions are enforced on the server, not just hidden in the interface.
+
+---
+
+## Starting over
+
+Stop the dev server before touching the database (the embedded database is single-process).
+
+```powershell
+npm run db:reset
+```
+
+This clears every project, person and booking, then restores the empty workspace, the four designations and the admin login.
+
+---
+
+## Need more detail?
+
+- **In-app guide:** `/guide`
+- **Architecture and schema:** `PROJECT_CONTEXT.md`
+- **Developer setup:** `DEVELOPERS_GUIDE.md`

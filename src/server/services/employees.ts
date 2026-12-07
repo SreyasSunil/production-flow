@@ -1,0 +1,558 @@
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, ne, or, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import type { AppDatabase } from "@/server/db/client";
+import {
+  departments,
+  designations,
+  employeeAvailability,
+  employeeSkills,
+  employees,
+  projectAssignments,
+  projects,
+  skills,
+} from "@/server/db/schema";
+import type { AuthUser } from "@/lib/auth";
+import { ConflictError, NotFoundError } from "@/lib/errors";
+import { writeAudit } from "@/server/events";
+import { selectAssignments } from "@/server/repository";
+import { listHistory } from "@/server/services/history";
+import { todayDateOnly, daysInclusive, addDaysOnly } from "@/lib/dates";
+import type { AvailabilityRow, EmployeeDetail, EmployeeSummary, Paginated } from "@/lib/types";
+
+type RequestMeta = { ip?: string | null; userAgent?: string | null };
+
+function employeeColumns() {
+  return {
+    id: employees.id,
+    employeeCode: employees.employeeCode,
+    firstName: employees.firstName,
+    lastName: employees.lastName,
+    email: employees.email,
+    phone: employees.phone,
+    designationId: designations.id,
+    designationName: designations.name,
+    designationColor: designations.color,
+    designationCategory: designations.category,
+    departmentId: departments.id,
+    departmentName: departments.name,
+    departmentColor: departments.color,
+    status: employees.status,
+    employmentType: employees.employmentType,
+    weeklyCapacityHours: employees.weeklyCapacityHours,
+    location: employees.location,
+    timezone: employees.timezone,
+    hireDate: employees.hireDate,
+    avatarColor: employees.avatarColor,
+    notes: employees.notes,
+  };
+}
+
+type EmployeeBase = {
+  id: string;
+  employeeCode: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+  designationId: string;
+  designationName: string;
+  designationColor: string;
+  designationCategory: string;
+  departmentId: string;
+  departmentName: string;
+  departmentColor: string;
+  status: "active" | "on_leave" | "inactive";
+  employmentType: string;
+  weeklyCapacityHours: number;
+  location: string | null;
+  timezone: string;
+  hireDate: string | null;
+  avatarColor: string;
+  notes: string | null;
+};
+
+async function enrich(db: AppDatabase, rows: EmployeeBase[]): Promise<EmployeeSummary[]> {
+  if (!rows.length) return [];
+  const ids = rows.map((row) => row.id);
+  const today = todayDateOnly();
+  const windowEnd = addDaysOnly(today, 30);
+
+  const [skillRows, assignmentRows] = await Promise.all([
+    db
+      .select({ employeeId: employeeSkills.employeeId, name: skills.name })
+      .from(employeeSkills)
+      .innerJoin(skills, eq(skills.id, employeeSkills.skillId))
+      .where(inArray(employeeSkills.employeeId, ids)),
+    db
+      .select({
+        employeeId: projectAssignments.employeeId,
+        startDate: projectAssignments.startDate,
+        endDate: projectAssignments.endDate,
+        status: projectAssignments.status,
+      })
+      .from(projectAssignments)
+      .where(
+        and(
+          inArray(projectAssignments.employeeId, ids),
+          ne(projectAssignments.status, "cancelled"),
+          lte(projectAssignments.startDate, windowEnd),
+          gte(projectAssignments.endDate, today),
+        ),
+      ),
+  ]);
+
+  const skillsMap = new Map<string, string[]>();
+  for (const row of skillRows) {
+    const list = skillsMap.get(row.employeeId) ?? [];
+    list.push(row.name);
+    skillsMap.set(row.employeeId, list);
+  }
+
+  return rows.map((row) => {
+    const assignments = assignmentRows.filter((item) => item.employeeId === row.id);
+    const active = assignments.filter(
+      (item) =>
+        String(item.startDate).slice(0, 10) <= today &&
+        String(item.endDate).slice(0, 10) >= today &&
+        ["planned", "confirmed", "active"].includes(item.status),
+    ).length;
+    const upcoming = assignments.filter(
+      (item) => String(item.startDate).slice(0, 10) > today,
+    ).length;
+    let assignedDays = 0;
+    for (const item of assignments) {
+      const start = String(item.startDate).slice(0, 10) < today ? today : String(item.startDate).slice(0, 10);
+      const end = String(item.endDate).slice(0, 10) > windowEnd ? windowEnd : String(item.endDate).slice(0, 10);
+      if (start <= end) assignedDays += daysInclusive(start, end);
+    }
+    const utilization = Math.min(200, Math.round((assignedDays / 30) * 100));
+    return {
+      id: row.id,
+      employeeCode: row.employeeCode,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      name: `${row.firstName} ${row.lastName}`,
+      email: row.email,
+      phone: row.phone,
+      designationId: row.designationId,
+      designationName: row.designationName,
+      designationColor: row.designationColor,
+      designationCategory: row.designationCategory,
+      departmentId: row.departmentId,
+      departmentName: row.departmentName,
+      departmentColor: row.departmentColor,
+      status: row.status,
+      employmentType: row.employmentType,
+      weeklyCapacityHours: row.weeklyCapacityHours,
+      location: row.location,
+      timezone: row.timezone,
+      hireDate: row.hireDate ? String(row.hireDate).slice(0, 10) : null,
+      avatarColor: row.avatarColor,
+      notes: row.notes,
+      activeAssignments: active,
+      upcomingAssignments: upcoming,
+      utilization,
+      skills: skillsMap.get(row.id) ?? [],
+    };
+  });
+}
+
+export async function listEmployees(
+  db: AppDatabase,
+  filters: {
+    q?: string;
+    departmentId?: string;
+    designationId?: string;
+    status?: string;
+    page: number;
+    pageSize: number;
+  },
+): Promise<Paginated<EmployeeSummary>> {
+  const conditions: SQL[] = [];
+  if (filters.q) {
+    const term = `%${filters.q}%`;
+    conditions.push(
+      or(
+        ilike(employees.firstName, term),
+        ilike(employees.lastName, term),
+        ilike(employees.email, term),
+        ilike(employees.employeeCode, term),
+        ilike(designations.name, term),
+      )!,
+    );
+  }
+  if (filters.departmentId) conditions.push(eq(employees.departmentId, filters.departmentId));
+  if (filters.designationId) conditions.push(eq(employees.designationId, filters.designationId));
+  if (filters.status) conditions.push(inArray(employees.status, filters.status.split(",") as never));
+  const where = conditions.length ? and(...conditions) : undefined;
+
+  const countRows = await db
+    .select({ total: count() })
+    .from(employees)
+    .innerJoin(designations, eq(designations.id, employees.designationId))
+    .where(where);
+  const total = Number(countRows[0]?.total ?? 0);
+
+  const rows = await db
+    .select(employeeColumns())
+    .from(employees)
+    .innerJoin(designations, eq(designations.id, employees.designationId))
+    .innerJoin(departments, eq(departments.id, employees.departmentId))
+    .where(where)
+    .orderBy(asc(employees.firstName))
+    .limit(filters.pageSize)
+    .offset((filters.page - 1) * filters.pageSize);
+
+  return {
+    items: await enrich(db, rows as EmployeeBase[]),
+    page: filters.page,
+    pageSize: filters.pageSize,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / filters.pageSize)),
+  };
+}
+
+export async function getEmployeeDetail(
+  db: AppDatabase,
+  user: AuthUser,
+  id: string,
+): Promise<EmployeeDetail> {
+  const [row] = await db
+    .select(employeeColumns())
+    .from(employees)
+    .innerJoin(designations, eq(designations.id, employees.designationId))
+    .innerJoin(departments, eq(departments.id, employees.departmentId))
+    .where(eq(employees.id, id))
+    .limit(1);
+  if (!row) throw new NotFoundError("Employee not found.");
+
+  const [summary, assignments, availability, history] = await Promise.all([
+    enrich(db, [row as EmployeeBase]),
+    selectAssignments(db, { where: eq(projectAssignments.employeeId, id) }),
+    listAvailability(db, { employeeId: id, from: addDaysOnly(todayDateOnly(), -365), to: addDaysOnly(todayDateOnly(), 365) }),
+    listHistory(db, user, { employeeId: id, page: 1, pageSize: 40 }),
+  ]);
+
+  const pastProjectsMap = new Map<string, { projectId: string; projectName: string; projectCode: string; startDate: string; endDate: string }>();
+  for (const assignment of assignments) {
+    if (assignment.endDate < todayDateOnly() && !pastProjectsMap.has(assignment.projectId)) {
+      pastProjectsMap.set(assignment.projectId, {
+        projectId: assignment.projectId,
+        projectName: assignment.projectName,
+        projectCode: assignment.projectCode,
+        startDate: assignment.startDate,
+        endDate: assignment.endDate,
+      });
+    }
+  }
+
+  return {
+    ...summary[0],
+    assignments,
+    availability,
+    history: history.items,
+    pastProjects: [...pastProjectsMap.values()],
+  };
+}
+
+async function generateEmployeeCode(db: AppDatabase) {
+  const rows = await db.select({ code: employees.employeeCode }).from(employees);
+  let max = 0;
+  for (const row of rows) {
+    const match = row.code.match(/(\d+)$/);
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  return `EMP-${String(max + 1).padStart(4, "0")}`;
+}
+
+export async function createEmployee(
+  db: AppDatabase,
+  user: AuthUser,
+  input: Record<string, unknown> & {
+    firstName: string;
+    lastName: string;
+    email: string;
+    departmentId: string;
+    designationId: string;
+    skillIds?: string[];
+  },
+  meta: RequestMeta = {},
+): Promise<EmployeeDetail> {
+  const existing = await db
+    .select({ id: employees.id })
+    .from(employees)
+    .where(eq(employees.email, input.email))
+    .limit(1);
+  if (existing.length) throw new ConflictError("A team member with this email already exists.");
+
+  const code = (input.employeeCode as string | undefined) ?? (await generateEmployeeCode(db));
+
+  const id = await db.transaction(async (tx) => {
+    const txdb = tx as unknown as AppDatabase;
+    const [row] = await tx
+      .insert(employees)
+      .values({
+        employeeCode: code,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        email: input.email,
+        phone: (input.phone as string | null) ?? null,
+        designationId: input.designationId,
+        departmentId: input.departmentId,
+        status: (input.status as "active") ?? "active",
+        employmentType: (input.employmentType as "full_time") ?? "full_time",
+        weeklyCapacityHours: (input.weeklyCapacityHours as number) ?? 40,
+        location: (input.location as string | null) ?? null,
+        timezone: (input.timezone as string) ?? "UTC",
+        hireDate: (input.hireDate as string | null) ?? null,
+        avatarColor: (input.avatarColor as string) ?? "#6366f1",
+        notes: (input.notes as string | null) ?? null,
+      })
+      .returning({ id: employees.id });
+
+    if (input.skillIds?.length) {
+      await tx.insert(employeeSkills).values(
+        input.skillIds.map((skillId) => ({ employeeId: row.id, skillId })),
+      );
+    }
+
+    await writeAudit(txdb, {
+      actorId: user.id,
+      action: "employee.created",
+      entityType: "employee",
+      entityId: row.id,
+      summary: `Created team profile ${code} — ${input.firstName} ${input.lastName}.`,
+      after: input,
+      ...meta,
+    });
+    return row.id;
+  });
+
+  return getEmployeeDetail(db, user, id);
+}
+
+export async function updateEmployee(
+  db: AppDatabase,
+  user: AuthUser,
+  id: string,
+  patch: Record<string, unknown> & { skillIds?: string[] },
+  meta: RequestMeta = {},
+): Promise<EmployeeDetail> {
+  const [current] = await db.select().from(employees).where(eq(employees.id, id)).limit(1);
+  if (!current) throw new NotFoundError("Employee not found.");
+
+  await db.transaction(async (tx) => {
+    const txdb = tx as unknown as AppDatabase;
+    await tx
+      .update(employees)
+      .set({
+        firstName: (patch.firstName as string) ?? current.firstName,
+        lastName: (patch.lastName as string) ?? current.lastName,
+        email: (patch.email as string) ?? current.email,
+        phone: patch.phone !== undefined ? (patch.phone as string | null) : current.phone,
+        designationId: (patch.designationId as string) ?? current.designationId,
+        departmentId: (patch.departmentId as string) ?? current.departmentId,
+        status: (patch.status as "active") ?? current.status,
+        employmentType: (patch.employmentType as "full_time") ?? current.employmentType,
+        weeklyCapacityHours: (patch.weeklyCapacityHours as number) ?? current.weeklyCapacityHours,
+        location: patch.location !== undefined ? (patch.location as string | null) : current.location,
+        timezone: (patch.timezone as string) ?? current.timezone,
+        hireDate: patch.hireDate !== undefined ? (patch.hireDate as string | null) : current.hireDate,
+        avatarColor: (patch.avatarColor as string) ?? current.avatarColor,
+        notes: patch.notes !== undefined ? (patch.notes as string | null) : current.notes,
+        updatedAt: new Date(),
+      })
+      .where(eq(employees.id, id));
+
+    if (patch.skillIds) {
+      await tx.delete(employeeSkills).where(eq(employeeSkills.employeeId, id));
+      if (patch.skillIds.length) {
+        await tx.insert(employeeSkills).values(
+          patch.skillIds.map((skillId) => ({ employeeId: id, skillId })),
+        );
+      }
+    }
+
+    await writeAudit(txdb, {
+      actorId: user.id,
+      action: "employee.updated",
+      entityType: "employee",
+      entityId: id,
+      summary: `Updated team profile ${current.employeeCode}.`,
+      before: current,
+      after: patch,
+      ...meta,
+    });
+  });
+
+  return getEmployeeDetail(db, user, id);
+}
+
+export async function deactivateEmployee(
+  db: AppDatabase,
+  user: AuthUser,
+  id: string,
+  meta: RequestMeta = {},
+) {
+  const [current] = await db.select().from(employees).where(eq(employees.id, id)).limit(1);
+  if (!current) throw new NotFoundError("Employee not found.");
+
+  const [assignmentCount] = await db
+    .select({ total: count() })
+    .from(projectAssignments)
+    .where(and(eq(projectAssignments.employeeId, id), ne(projectAssignments.status, "cancelled")));
+
+  if (Number(assignmentCount?.total ?? 0) > 0) {
+    await db
+      .update(employees)
+      .set({ status: "inactive", updatedAt: new Date() })
+      .where(eq(employees.id, id));
+    await writeAudit(db, {
+      actorId: user.id,
+      action: "employee.deactivated",
+      entityType: "employee",
+      entityId: id,
+      summary: `${current.employeeCode} deactivated (historical assignments preserved).`,
+      ...meta,
+    });
+    return { deactivated: true as const };
+  }
+
+  await db.transaction(async (tx) => {
+    const txdb = tx as unknown as AppDatabase;
+    await tx.delete(employeeSkills).where(eq(employeeSkills.employeeId, id));
+    await tx.delete(employees).where(eq(employees.id, id));
+    await writeAudit(txdb, {
+      actorId: user.id,
+      action: "employee.deleted",
+      entityType: "employee",
+      entityId: id,
+      summary: `${current.employeeCode} deleted (no historical assignments).`,
+      ...meta,
+    });
+  });
+  return { deactivated: false as const };
+}
+
+/* ------------------------------------------------------------------ */
+/* Availability                                                        */
+/* ------------------------------------------------------------------ */
+
+export async function listAvailability(
+  db: AppDatabase,
+  filters: { employeeId?: string; from?: string; to?: string },
+): Promise<AvailabilityRow[]> {
+  const conditions: SQL[] = [];
+  if (filters.employeeId) conditions.push(eq(employeeAvailability.employeeId, filters.employeeId));
+  if (filters.from) conditions.push(gte(employeeAvailability.endDate, filters.from));
+  if (filters.to) conditions.push(lte(employeeAvailability.startDate, filters.to));
+  const rows = await db
+    .select({
+      id: employeeAvailability.id,
+      employeeId: employeeAvailability.employeeId,
+      employeeFirst: employees.firstName,
+      employeeLast: employees.lastName,
+      startDate: employeeAvailability.startDate,
+      endDate: employeeAvailability.endDate,
+      type: employeeAvailability.type,
+      status: employeeAvailability.status,
+      reason: employeeAvailability.reason,
+      createdAt: employeeAvailability.createdAt,
+    })
+    .from(employeeAvailability)
+    .innerJoin(employees, eq(employees.id, employeeAvailability.employeeId))
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(asc(employeeAvailability.startDate));
+
+  return rows.map((row) => ({
+    id: row.id,
+    employeeId: row.employeeId,
+    employeeName: `${row.employeeFirst} ${row.employeeLast}`,
+    startDate: String(row.startDate).slice(0, 10),
+    endDate: String(row.endDate).slice(0, 10),
+    type: row.type,
+    status: row.status,
+    reason: row.reason,
+    createdByName: null,
+    createdAt: new Date(row.createdAt).toISOString(),
+  }));
+}
+
+export async function createAvailability(
+  db: AppDatabase,
+  user: AuthUser,
+  input: {
+    employeeId: string;
+    startDate: string;
+    endDate: string;
+    type?: string;
+    status?: string;
+    reason?: string | null;
+  },
+  meta: RequestMeta = {},
+) {
+  if (input.startDate > input.endDate) {
+    throw new ConflictError("Availability end date must be on or after the start date.");
+  }
+  const [row] = await db
+    .insert(employeeAvailability)
+    .values({
+      employeeId: input.employeeId,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      type: (input.type as "leave") ?? "leave",
+      status: (input.status as "approved") ?? "approved",
+      reason: input.reason ?? null,
+      createdById: user.id,
+    })
+    .returning({ id: employeeAvailability.id });
+
+  await writeAudit(db, {
+    actorId: user.id,
+    action: "availability.created",
+    entityType: "employee_availability",
+    entityId: row.id,
+    summary: `Blocked ${input.startDate} → ${input.endDate} (${input.type ?? "leave"}).`,
+    after: input,
+    ...meta,
+  });
+  return { id: row.id };
+}
+
+export async function deleteAvailability(
+  db: AppDatabase,
+  user: AuthUser,
+  id: string,
+  meta: RequestMeta = {},
+) {
+  await db.delete(employeeAvailability).where(eq(employeeAvailability.id, id));
+  await writeAudit(db, {
+    actorId: user.id,
+    action: "availability.deleted",
+    entityType: "employee_availability",
+    entityId: id,
+    summary: "Availability block removed.",
+    ...meta,
+  });
+  return { ok: true };
+}
+
+export async function employeeLookups(db: AppDatabase) {
+  const [departmentRows, designationRows, skillRows] = await Promise.all([
+    db.select({ id: departments.id, name: departments.name, color: departments.color }).from(departments).orderBy(departments.name),
+    db
+      .select({ id: designations.id, name: designations.name, color: designations.color, category: designations.category, isManagerial: designations.isManagerial })
+      .from(designations)
+      .orderBy(designations.name),
+    db.select({ id: skills.id, name: skills.name, category: skills.category }).from(skills).orderBy(skills.name),
+  ]);
+  return { departments: departmentRows, designations: designationRows, skills: skillRows };
+}
+
+export async function employeeCounts(db: AppDatabase) {
+  const rows = await db
+    .select({ status: employees.status, total: count() })
+    .from(employees)
+    .groupBy(employees.status);
+  return rows;
+}

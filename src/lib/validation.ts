@@ -1,0 +1,397 @@
+import { z } from "zod";
+import {
+  ASSIGNMENT_STATUSES,
+  PRIORITIES,
+  PROJECT_STATUSES,
+  PROJECT_TYPES,
+  CHANGE_TYPES,
+} from "@/lib/constants";
+
+export const dateOnly = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use the YYYY-MM-DD format.");
+
+const nullableText = (max = 4000) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((value) => (value === "" || value === undefined ? null : value));
+
+const optionalDate = dateOnly
+  .nullish()
+  .transform((value) => (value === "" || value === undefined ? null : value));
+
+export const idSchema = z.string().uuid();
+export const idParam = z.object({ id: idSchema });
+
+export const paginationSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(25),
+  q: z.string().trim().max(120).optional(),
+});
+
+export const loginSchema = z.object({
+  email: z.email("Enter a valid email address."),
+  password: z.string().min(1, "Enter your password."),
+  remember: z.boolean().optional(),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z
+    .string()
+    .min(10, "Use at least 10 characters.")
+    .max(128)
+    .regex(/[A-Za-z]/, "Include at least one letter.")
+    .regex(/[0-9]/, "Include at least one number."),
+});
+
+export const profileSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  email: z.email(),
+});
+
+/* ------------------------------- People ------------------------------- */
+
+export const employeeCreateSchema = z.object({
+  firstName: z.string().trim().min(1, "First name is required.").max(80),
+  lastName: z.string().trim().min(1, "Last name is required.").max(80),
+  email: z.email("Enter a valid email address."),
+  phone: nullableText(40),
+  designationId: idSchema,
+  departmentId: idSchema,
+  status: z.enum(["active", "on_leave", "inactive"]).default("active"),
+  employmentType: z.enum(["full_time", "part_time", "contract", "freelance"]).default("full_time"),
+  weeklyCapacityHours: z.coerce.number().int().min(0).max(168).default(40),
+  location: nullableText(120),
+  timezone: z.string().trim().max(64).default("UTC"),
+  hireDate: optionalDate,
+  avatarColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#6366f1"),
+  notes: nullableText(),
+  skillIds: z.array(idSchema).max(40).optional(),
+});
+
+export const employeeUpdateSchema = employeeCreateSchema.partial().extend({
+  employeeCode: z.string().trim().min(1).max(24).optional(),
+});
+
+export const availabilityCreateSchema = z
+  .object({
+    employeeId: idSchema,
+    startDate: dateOnly,
+    endDate: dateOnly,
+    type: z.enum(["leave", "training", "unavailable", "travel", "partial"]).default("leave"),
+    status: z.enum(["pending", "approved", "declined"]).default("approved"),
+    reason: nullableText(500),
+  })
+  .refine((value) => value.startDate <= value.endDate, {
+    message: "End date must be on or after the start date.",
+    path: ["endDate"],
+  });
+
+/* ------------------------------ Projects ------------------------------ */
+
+export const projectCreateSchema = z
+  .object({
+    name: z.string().trim().min(2, "Project name is required.").max(200),
+    projectCode: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9-_]{1,31}$/, "Use 2–32 letters, numbers, dash or underscore.")
+      .optional(),
+    clientId: idSchema.nullish(),
+    venueId: idSchema.nullish(),
+    projectType: z.enum(PROJECT_TYPES as [string, ...string[]]).default("corporate"),
+    status: z.enum(PROJECT_STATUSES as [string, ...string[]]).default("tentative"),
+    priority: z.enum(PRIORITIES as [string, ...string[]]).default("medium"),
+    description: nullableText(4000),
+    notes: nullableText(4000),
+    startDate: dateOnly,
+    endDate: dateOnly,
+    loadInDate: optionalDate,
+    setupDate: optionalDate,
+    rehearsalDate: optionalDate,
+    showDate: optionalDate,
+    strikeDate: optionalDate,
+    loadOutDate: optionalDate,
+    timezone: z.string().trim().max(64).default("UTC"),
+    color: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .nullish(),
+    staffingRequirements: z
+      .array(
+        z.object({
+          designationId: idSchema,
+          requiredCount: z.coerce.number().int().min(0).max(200),
+          notes: nullableText(300),
+        }),
+      )
+      .max(30)
+      .optional(),
+  })
+  .refine((value) => value.startDate <= value.endDate, {
+    message: "Project end date must be on or after the start date.",
+    path: ["endDate"],
+  });
+
+export const projectUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(200).optional(),
+  projectCode: z.string().trim().min(2).max(32).optional(),
+  clientId: idSchema.nullish(),
+  venueId: idSchema.nullish(),
+  projectType: z.enum(PROJECT_TYPES as [string, ...string[]]).optional(),
+  status: z.enum(PROJECT_STATUSES as [string, ...string[]]).optional(),
+  priority: z.enum(PRIORITIES as [string, ...string[]]).optional(),
+  description: nullableText(4000),
+  notes: nullableText(4000),
+  startDate: dateOnly.optional(),
+  endDate: dateOnly.optional(),
+  loadInDate: optionalDate,
+  setupDate: optionalDate,
+  rehearsalDate: optionalDate,
+  showDate: optionalDate,
+  strikeDate: optionalDate,
+  loadOutDate: optionalDate,
+  timezone: z.string().trim().max(64).optional(),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .nullish(),
+  staffingRequirements: z
+    .array(
+      z.object({
+        designationId: idSchema,
+        requiredCount: z.coerce.number().int().min(0).max(200),
+        notes: nullableText(300),
+      }),
+    )
+    .max(30)
+    .optional(),
+});
+
+export const duplicateProjectSchema = z.object({
+  name: z.string().trim().min(2).max(200).optional(),
+  projectCode: z.string().trim().min(2).max(32).optional(),
+  includeAssignments: z.boolean().default(false),
+  shiftDays: z.coerce.number().int().min(0).max(365).default(0),
+});
+
+const milestoneBaseSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  description: nullableText(1000),
+  phase: z
+    .enum(["load_in", "setup", "rehearsal", "show", "strike", "load_out", "custom"])
+    .default("custom"),
+  status: z.enum(["pending", "in_progress", "completed", "at_risk", "cancelled"]).default("pending"),
+  startAt: z.string().min(10),
+  endAt: z.string().min(10).nullish(),
+  allDay: z.boolean().default(true),
+  sortOrder: z.coerce.number().int().min(0).max(999).optional(),
+});
+
+export const milestoneCreateSchema = milestoneBaseSchema.refine(
+  (value) => !value.endAt || value.endAt >= value.startAt,
+  { message: "End must be after start.", path: ["endAt"] },
+);
+
+export const milestoneUpdateSchema = milestoneBaseSchema.partial();
+
+/* ----------------------------- Assignments ---------------------------- */
+
+export const assignmentCreateSchema = z
+  .object({
+    projectId: idSchema,
+    employeeId: idSchema,
+    designationId: idSchema,
+    startDate: dateOnly,
+    endDate: dateOnly,
+    status: z.enum(ASSIGNMENT_STATUSES as [string, ...string[]]).default("planned"),
+    isLead: z.boolean().default(false),
+    notes: nullableText(2000),
+    reason: nullableText(1000),
+    overrideConflicts: z.boolean().default(false),
+    overrideReason: nullableText(1000),
+  })
+  .refine((value) => value.startDate <= value.endDate, {
+    message: "Assignment end date must be on or after the start date.",
+    path: ["endDate"],
+  })
+  .refine((value) => !value.overrideConflicts || (value.overrideReason?.trim().length ?? 0) >= 10, {
+    message: "An override requires a justification of at least 10 characters.",
+    path: ["overrideReason"],
+  });
+
+export const assignmentUpdateSchema = z.object({
+  employeeId: idSchema.optional(),
+  designationId: idSchema.optional(),
+  startDate: dateOnly.optional(),
+  endDate: dateOnly.optional(),
+  status: z.enum(ASSIGNMENT_STATUSES as [string, ...string[]]).optional(),
+  isLead: z.boolean().optional(),
+  notes: nullableText(2000),
+  reason: nullableText(1000),
+  overrideConflicts: z.boolean().optional(),
+  overrideReason: nullableText(1000),
+  expectedVersion: z.coerce.number().int().min(1).optional(),
+});
+
+export const assignmentBulkSchema = z
+  .object({
+    projectId: idSchema,
+    employeeIds: z.array(idSchema).min(1).max(100),
+    designationId: idSchema,
+    startDate: dateOnly,
+    endDate: dateOnly,
+    status: z.enum(ASSIGNMENT_STATUSES as [string, ...string[]]).default("planned"),
+    notes: nullableText(2000),
+    overrideConflicts: z.boolean().default(false),
+    overrideReason: nullableText(1000),
+  })
+  .refine((value) => value.startDate <= value.endDate, {
+    message: "End date must be on or after the start date.",
+    path: ["endDate"],
+  });
+
+export const assignmentReplaceSchema = z.object({
+  employeeId: idSchema,
+  reason: z.string().trim().min(5, "Explain the replacement.").max(1000),
+  overrideConflicts: z.boolean().default(false),
+  overrideReason: nullableText(1000),
+});
+
+export const conflictCheckSchema = z.object({
+  projectId: idSchema,
+  employeeId: idSchema,
+  startDate: dateOnly,
+  endDate: dateOnly,
+  excludeAssignmentId: idSchema.optional(),
+});
+
+export const historyFilterSchema = z.object({
+  employeeId: idSchema.optional(),
+  projectId: idSchema.optional(),
+  roleId: idSchema.optional(),
+  userId: idSchema.optional(),
+  changeType: z.enum(CHANGE_TYPES as [string, ...string[]]).optional(),
+  from: dateOnly.optional(),
+  to: dateOnly.optional(),
+  q: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(30),
+});
+
+/* ------------------------------ Calendar ------------------------------ */
+
+export const calendarQuerySchema = z.object({
+  from: dateOnly,
+  to: dateOnly,
+  view: z.enum(["day", "week", "month", "year", "timeline", "resources"]).default("month"),
+  statuses: z.string().optional(),
+  projectIds: z.string().optional(),
+  employeeIds: z.string().optional(),
+  designationIds: z.string().optional(),
+  departmentIds: z.string().optional(),
+  includeArchived: z.coerce.boolean().default(false),
+});
+
+/* ------------------------------- Admin -------------------------------- */
+
+export const userCreateSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  email: z.email(),
+  password: z.string().min(10).max(128),
+  roleId: idSchema,
+  employeeId: idSchema.nullish(),
+  isActive: z.boolean().default(true),
+});
+
+export const userUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(160).optional(),
+  roleId: idSchema.optional(),
+  employeeId: idSchema.nullish(),
+  isActive: z.boolean().optional(),
+  password: z.string().min(10).max(128).optional(),
+});
+
+export const rolePermissionsSchema = z.object({
+  permissionKeys: z.array(z.string().max(80)).max(100),
+});
+
+export const departmentSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  code: z.string().trim().min(2).max(16),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  description: nullableText(500),
+});
+
+export const designationSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  category: z.enum(["management", "production", "technical", "operations", "creative"]),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  description: nullableText(500),
+  isManagerial: z.boolean().default(false),
+});
+
+export const skillSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  category: z.string().trim().max(60).default("general"),
+});
+
+export const settingsSchema = z.object({
+  key: z.string().trim().min(1).max(100),
+  value: z.unknown(),
+});
+
+export const savedViewSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  config: z.record(z.string(), z.unknown()),
+  isDefault: z.boolean().default(false),
+  isShared: z.boolean().default(false),
+});
+
+export const notificationReadSchema = z.object({
+  ids: z.array(idSchema).max(200).optional(),
+  all: z.boolean().optional(),
+});
+
+export const projectFilterSchema = z.object({
+  status: z.string().optional(),
+  priority: z.string().optional(),
+  type: z.string().optional(),
+  clientId: idSchema.optional(),
+  archived: z.enum(["true", "false", "all"]).default("false"),
+  from: dateOnly.optional(),
+  to: dateOnly.optional(),
+  sort: z.enum(["startDate", "name", "status", "createdAt"]).default("startDate"),
+  dir: z.enum(["asc", "desc"]).default("asc"),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  q: z.string().trim().max(120).optional(),
+});
+
+export const employeeFilterSchema = z.object({
+  q: z.string().trim().max(120).optional(),
+  departmentId: idSchema.optional(),
+  designationId: idSchema.optional(),
+  status: z.string().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(100),
+});
+
+export const assignmentFilterSchema = z.object({
+  q: z.string().trim().max(120).optional(),
+  projectId: idSchema.optional(),
+  employeeId: idSchema.optional(),
+  designationId: idSchema.optional(),
+  departmentId: idSchema.optional(),
+  status: z.string().optional(),
+  from: dateOnly.optional(),
+  to: dateOnly.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  sort: z.enum(["startDate", "employee", "project", "createdAt"]).default("startDate"),
+  dir: z.enum(["asc", "desc"]).default("asc"),
+});
