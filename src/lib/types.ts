@@ -181,13 +181,53 @@ export type EmployeeSummary = {
   hireDate: string | null;
   avatarColor: string;
   notes: string | null;
+  nationality: string | null;
+  dateOfBirth: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
   activeAssignments: number;
   upcomingAssignments: number;
   utilization: number;
   skills: string[];
 };
 
+export type DocumentStatus = "expired" | "expiring" | "valid" | "no_expiry";
+
+export type EmployeeDocumentRow = {
+  id: string;
+  employeeId: string;
+  type: string;
+  title: string | null;
+  /** Masked (e.g. "•••• 4821") unless the viewer has employees.view_sensitive. */
+  number: string | null;
+  numberMasked: boolean;
+  issuedOn: string | null;
+  expiresOn: string | null;
+  notes: string | null;
+  status: DocumentStatus;
+  daysToExpiry: number | null;
+};
+
+export type ExpiringDocumentRow = EmployeeDocumentRow & {
+  employeeName: string;
+  employeeColor: string;
+  designationName: string;
+};
+
+export type EmployeeAssetRow = {
+  id: string;
+  employeeId: string;
+  name: string;
+  assetTag: string | null;
+  issuedOn: string | null;
+  returnedOn: string | null;
+  condition: string | null;
+  notes: string | null;
+};
+
 export type EmployeeDetail = EmployeeSummary & {
+  documents: EmployeeDocumentRow[];
+  assets: EmployeeAssetRow[];
   assignments: AssignmentRow[];
   history: HistoryEvent[];
   availability: AvailabilityRow[];

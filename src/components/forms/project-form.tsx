@@ -63,7 +63,7 @@ export function ProjectForm({
     showDate: project?.showDate ?? "",
     strikeDate: project?.strikeDate ?? "",
     loadOutDate: project?.loadOutDate ?? "",
-    timezone: project?.timezone ?? "Asia/Qatar",
+    timezone: project?.timezone ?? "Asia/Dubai",
     color: project?.color ?? "#4f46e5",
   });
 

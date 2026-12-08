@@ -34,7 +34,7 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-800 data-[state=active]:bg-slate-900 data-[state=active]:text-white",
+      "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-800 data-[state=active]:bg-slate-900 data-[state=active]:text-white data-[state=active]:shadow-sm dark:data-[state=active]:bg-indigo-500 transition-all",
       className,
     )}
     {...props}
@@ -153,5 +153,5 @@ export function Separator({ className, vertical }: { className?: string; vertica
 
 /* Skeleton */
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("pf-pulse rounded-lg bg-slate-200/70", className)} />;
+  return <div className={cn("pf-shimmer rounded-lg bg-slate-200/70", className)} />;
 }

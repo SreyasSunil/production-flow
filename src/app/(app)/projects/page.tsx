@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonRegion, TableSkeleton } from "@/components/skeletons";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -263,11 +264,9 @@ export default function ProjectsPage() {
           </button>
         </Card>
       ) : isLoading ? (
-        <div className="flex flex-col gap-2">
-          {Array.from({ length: 6 }).map((_, index) => (
-            <div key={index} className="pf-pulse h-14 rounded-xl bg-slate-100" />
-          ))}
-        </div>
+        <SkeletonRegion label="Loading projects">
+          <TableSkeleton />
+        </SkeletonRegion>
       ) : items.length === 0 ? (
         <Card className="p-4">
           <EmptyState

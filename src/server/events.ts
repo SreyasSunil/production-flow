@@ -86,7 +86,7 @@ export async function notifyAssignmentStakeholders(
       .select({ id: users.id })
       .from(users)
       .innerJoin(roles, eq(roles.id, users.roleId))
-      .where(and(eq(users.isActive, true), inArray(roles.key, ["super_admin", "management"])));
+      .where(and(eq(users.isActive, true), inArray(roles.key, ["super_admin", "hod"])));
     for (const row of management) recipients.add(row.id);
   }
 

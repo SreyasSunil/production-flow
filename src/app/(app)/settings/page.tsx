@@ -1,5 +1,6 @@
 "use client";
 
+import { FormCardSkeleton } from "@/components/skeletons";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -18,7 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Field, Select } from "@/components/ui/input";
-import { Avatar, Skeleton, Switch } from "@/components/ui/controls";
+import { Avatar, Switch } from "@/components/ui/controls";
 import { PageHeader, SectionHeader } from "@/components/ui/layout-bits";
 import { useSettings } from "@/lib/queries";
 import { apiFetch, ApiError, queryKeys } from "@/lib/client";
@@ -71,12 +72,12 @@ export default function SettingsPage() {
           />
           <PasswordCard />
           {isLoading || !data ? (
-            <Skeleton className="h-56" />
+            <FormCardSkeleton fields={4} />
           ) : (
             <NotificationsCard settings={data} />
           )}
           {can(user, "admin.settings") ? (
-            isLoading || !data ? <Skeleton className="h-64" /> : <WorkspaceCard settings={data} />
+            isLoading || !data ? <FormCardSkeleton fields={6} /> : <WorkspaceCard settings={data} />
           ) : null}
         </div>
 

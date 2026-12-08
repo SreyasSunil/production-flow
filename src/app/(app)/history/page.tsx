@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonRegion, TimelineSkeleton } from "@/components/skeletons";
 import * as React from "react";
 import {
   ChevronLeft,
@@ -304,11 +305,9 @@ export default function HistoryPage() {
             </button>
           </div>
         ) : isLoading ? (
-          <div className="flex flex-col gap-3">
-            {Array.from({ length: 6 }).map((_, index) => (
-              <div key={index} className="pf-pulse h-16 rounded-xl bg-slate-100" />
-            ))}
-          </div>
+          <SkeletonRegion label="Loading history">
+            <TimelineSkeleton />
+          </SkeletonRegion>
         ) : items.length === 0 ? (
           <EmptyState
             icon={<HistoryIcon />}

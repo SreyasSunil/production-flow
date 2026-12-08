@@ -1,5 +1,6 @@
 "use client";
 
+import { CalendarSkeleton, SkeletonRegion } from "@/components/skeletons";
 import * as React from "react";
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -374,7 +375,7 @@ export default function CalendarPage() {
                   className={cn(
                     "rounded-md px-2 py-1 text-[11px] font-medium transition-colors",
                     view === option.value
-                      ? "bg-slate-900 text-white"
+                      ? "bg-slate-900 text-white dark:bg-indigo-500"
                       : "text-slate-500 hover:bg-slate-100 hover:text-slate-800",
                   )}
                 >
@@ -552,7 +553,9 @@ export default function CalendarPage() {
           </button>
         </Card>
       ) : isLoading || !data ? (
-        <div className="pf-pulse h-[480px] rounded-xl bg-slate-100" />
+        <SkeletonRegion label="Loading calendar">
+          <CalendarSkeleton />
+        </SkeletonRegion>
       ) : (
         <>
           {view === "month" ? (

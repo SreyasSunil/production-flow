@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { CheckCircle2, CalendarRange, GitBranch, ShieldCheck, UsersRound } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { BrandMark, LoginForm } from "@/components/auth/login-form";
+import { SrMark } from "@/components/brand";
+import { ThemeToggle } from "@/components/theme";
 
 export const metadata = { title: "Sign in" };
 
@@ -29,7 +31,7 @@ export default async function LoginPage() {
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
-      <div className="relative hidden overflow-hidden bg-[#0a0f1d] lg:flex lg:flex-col lg:justify-between lg:p-12">
+      <div className="pf-dark-surface relative hidden overflow-hidden bg-[#0a0f1d] lg:flex lg:flex-col lg:justify-between lg:p-12">
         <div className="pf-grid-bg pointer-events-none absolute inset-0 opacity-[0.18]" />
         <div className="pointer-events-none absolute -right-32 -top-24 h-96 w-96 rounded-full bg-indigo-600/25 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-40 -left-24 h-96 w-96 rounded-full bg-violet-600/20 blur-3xl" />
@@ -85,8 +87,14 @@ export default async function LoginPage() {
         </div>
       </div>
 
-      <div className="flex min-h-screen items-center justify-center bg-canvas px-5 py-12">
-        <LoginForm />
+      <div className="relative flex min-h-screen items-center justify-center px-5 py-12">
+        <ThemeToggle className="absolute right-4 top-4" />
+        <div className="pf-slide-up w-full max-w-sm">
+          <LoginForm />
+        </div>
+        <div className="absolute bottom-5 flex items-center gap-1.5 text-[10px] text-slate-400">
+          crafted by <SrMark onLight className="text-[11px] dark:text-indigo-300" />
+        </div>
       </div>
     </div>
   );

@@ -36,64 +36,69 @@ function actor(overrides: Partial<Parameters<typeof assertProjectAccess>[1]>) {
 }
 
 describe("role permission model", () => {
-  it("grants the super admin every defined permission", () => {
-    const superAdmin = DEFAULT_ROLES.find((role) => role.key === ROLE_KEYS.SUPER_ADMIN);
-    expect(superAdmin).toBeDefined();
-    const allKeys = PERMISSIONS.map((permission) => permission.key);
-    expect(superAdmin?.permissions.sort()).toEqual([...new Set(allKeys)].sort());
+  const role = (key: string) => DEFAULT_ROLES.find((entry) => entry.key === key)!;
+
+  it("defines exactly Super Admin, HOD and Higher Authority", () => {
+    expect(DEFAULT_ROLES.map((entry) => entry.key).sort()).toEqual(
+      [ROLE_KEYS.SUPER_ADMIN, ROLE_KEYS.HOD, ROLE_KEYS.HIGHER_AUTHORITY].sort(),
+    );
   });
 
-  it("keeps administration permissions out of every non-admin role", () => {
-    for (const role of DEFAULT_ROLES) {
-      if (role.key === ROLE_KEYS.SUPER_ADMIN) continue;
-      const adminPermissions = role.permissions.filter((key) => key.startsWith("admin."));
-      expect(adminPermissions, `${role.key} should not have admin rights`).toHaveLength(0);
+  it("grants the super admin every defined permission", () => {
+    const allKeys = PERMISSIONS.map((permission) => permission.key);
+    expect([...role(ROLE_KEYS.SUPER_ADMIN).permissions].sort()).toEqual([...new Set(allKeys)].sort());
+  });
+
+  it("keeps access control (admin.*) with the super admin only", () => {
+    for (const entry of DEFAULT_ROLES) {
+      if (entry.key === ROLE_KEYS.SUPER_ADMIN) continue;
+      const adminPermissions = entry.permissions.filter((key) => key.startsWith("admin."));
+      expect(adminPermissions, `${entry.key} should not have admin rights`).toHaveLength(0);
     }
   });
 
-  it("keeps coordinators read-only", () => {
-    const coordinator = DEFAULT_ROLES.find((role) => role.key === ROLE_KEYS.PROJECT_COORDINATOR);
-    expect(coordinator).toBeDefined();
-    expect(hasPermission(coordinator!.permissions, "assignments.create")).toBe(false);
-    expect(hasPermission(coordinator!.permissions, "assignments.update")).toBe(false);
-    expect(hasPermission(coordinator!.permissions, "projects.update")).toBe(false);
-    expect(hasPermission(coordinator!.permissions, "calendar.view")).toBe(true);
+  it("lets HODs run the whole workflow: crew, projects, allocations, overrides and reports", () => {
+    const hod = role(ROLE_KEYS.HOD).permissions;
+    for (const key of [
+      "employees.create",
+      "employees.update",
+      "employees.delete",
+      "employees.view_sensitive",
+      "projects.create",
+      "projects.update",
+      "projects.archive",
+      "assignments.create",
+      "assignments.update",
+      "assignments.delete",
+      "assignments.override_conflicts",
+      "availability.manage",
+      "calendar.manage",
+      "analytics.view",
+      "exports.run",
+    ]) {
+      expect(hasPermission(hod, key), key).toBe(true);
+    }
   });
 
-  it("only treats Super Admin and Management as global roles", () => {
+  it("keeps Higher Authority read-only and hides document numbers from it", () => {
+    const viewer = role(ROLE_KEYS.HIGHER_AUTHORITY).permissions;
+    const writes = viewer.filter((key) => /\.(create|update|delete|archive|manage|override_conflicts)$/.test(key));
+    expect(writes).toHaveLength(0);
+    expect(hasPermission(viewer, "employees.view_sensitive")).toBe(false);
+    expect(hasPermission(viewer, "calendar.view")).toBe(true);
+    expect(hasPermission(viewer, "analytics.view")).toBe(true);
+  });
+
+  it("treats every login role as department-wide and unknown roles as scoped", () => {
     expect(isGlobalRole(ROLE_KEYS.SUPER_ADMIN)).toBe(true);
-    expect(isGlobalRole(ROLE_KEYS.MANAGEMENT)).toBe(true);
-    expect(isGlobalRole(ROLE_KEYS.PROJECT_MANAGER)).toBe(false);
-    expect(isGlobalRole(ROLE_KEYS.PRODUCTION_MANAGER)).toBe(false);
-    expect(isGlobalRole(ROLE_KEYS.PROJECT_COORDINATOR)).toBe(false);
-  });
-
-  it("gives production coordinators scheduling rights without admin access", () => {
-    const coordinator = DEFAULT_ROLES.find((role) => role.key === ROLE_KEYS.PRODUCTION_COORDINATOR);
-    expect(coordinator).toBeDefined();
-    expect(hasPermission(coordinator!.permissions, "assignments.create")).toBe(true);
-    expect(hasPermission(coordinator!.permissions, "calendar.manage")).toBe(true);
-    expect(hasPermission(coordinator!.permissions, "availability.manage")).toBe(true);
-    expect(hasPermission(coordinator!.permissions, "assignments.override_conflicts")).toBe(false);
-    expect(hasPermission(coordinator!.permissions, "admin.users")).toBe(false);
-  });
-
-  it("orders production roles from project manager down to project coordinator", () => {
-    const rank = (key: string) => DEFAULT_ROLES.find((role) => role.key === key)?.rank ?? 0;
-    expect(rank(ROLE_KEYS.PROJECT_MANAGER)).toBeLessThan(rank(ROLE_KEYS.PRODUCTION_MANAGER));
-    expect(rank(ROLE_KEYS.PRODUCTION_MANAGER)).toBeLessThan(rank(ROLE_KEYS.PRODUCTION_COORDINATOR));
-    expect(rank(ROLE_KEYS.PRODUCTION_COORDINATOR)).toBeLessThan(rank(ROLE_KEYS.PROJECT_COORDINATOR));
+    expect(isGlobalRole(ROLE_KEYS.HOD)).toBe(true);
+    expect(isGlobalRole(ROLE_KEYS.HIGHER_AUTHORITY)).toBe(true);
+    expect(isGlobalRole("custom_role")).toBe(false);
   });
 
   it("defines unique permission keys", () => {
     const keys = PERMISSIONS.map((permission) => permission.key);
     expect(new Set(keys).size).toBe(keys.length);
-  });
-
-  it("gives production managers override rights only when explicitly modelled", () => {
-    const productionManager = DEFAULT_ROLES.find((role) => role.key === ROLE_KEYS.PRODUCTION_MANAGER);
-    // Documented policy: production managers must escalate double-bookings.
-    expect(hasPermission(productionManager!.permissions, "assignments.override_conflicts")).toBe(false);
   });
 });
 
@@ -101,7 +106,7 @@ describe("project-level authorization", () => {
   it("lets a global role access any project", async () => {
     const project = await assertProjectAccess(
       ctx.db,
-      actor({ isGlobal: true, roleKey: ROLE_KEYS.MANAGEMENT }),
+      actor({ isGlobal: true, roleKey: ROLE_KEYS.HOD }),
       ctx.fixtures.projectAId,
       "manage",
     );
@@ -122,7 +127,7 @@ describe("project-level authorization", () => {
   it("lets staffed team members view the project but not manage it", async () => {
     const viewer = actor({
       isGlobal: false,
-      roleKey: ROLE_KEYS.PROJECT_COORDINATOR,
+      roleKey: "custom_viewer",
       employeeId: ctx.fixtures.activeEmployeeId,
     });
 
@@ -135,7 +140,7 @@ describe("project-level authorization", () => {
   it("lets managerial team members manage the project", async () => {
     const manager = actor({
       isGlobal: false,
-      roleKey: ROLE_KEYS.PROJECT_MANAGER,
+      roleKey: "custom_manager",
       employeeId: ctx.fixtures.managerEmployeeId,
     });
 

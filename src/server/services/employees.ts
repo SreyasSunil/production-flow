@@ -16,6 +16,7 @@ import { ConflictError, NotFoundError } from "@/lib/errors";
 import { writeAudit } from "@/server/events";
 import { selectAssignments } from "@/server/repository";
 import { listHistory } from "@/server/services/history";
+import { listAssets, listDocuments } from "@/server/services/employee-records";
 import { todayDateOnly, daysInclusive, addDaysOnly } from "@/lib/dates";
 import type { AvailabilityRow, EmployeeDetail, EmployeeSummary, Paginated } from "@/lib/types";
 
@@ -44,6 +45,10 @@ function employeeColumns() {
     hireDate: employees.hireDate,
     avatarColor: employees.avatarColor,
     notes: employees.notes,
+    nationality: employees.nationality,
+    dateOfBirth: employees.dateOfBirth,
+    emergencyContactName: employees.emergencyContactName,
+    emergencyContactPhone: employees.emergencyContactPhone,
   };
 }
 
@@ -69,6 +74,10 @@ type EmployeeBase = {
   hireDate: string | null;
   avatarColor: string;
   notes: string | null;
+  nationality: string | null;
+  dateOfBirth: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
 };
 
 async function enrich(db: AppDatabase, rows: EmployeeBase[]): Promise<EmployeeSummary[]> {
@@ -149,6 +158,10 @@ async function enrich(db: AppDatabase, rows: EmployeeBase[]): Promise<EmployeeSu
       hireDate: row.hireDate ? String(row.hireDate).slice(0, 10) : null,
       avatarColor: row.avatarColor,
       notes: row.notes,
+      nationality: row.nationality,
+      dateOfBirth: row.dateOfBirth ? String(row.dateOfBirth).slice(0, 10) : null,
+      emergencyContactName: row.emergencyContactName,
+      emergencyContactPhone: row.emergencyContactPhone,
       activeAssignments: active,
       upcomingAssignments: upcoming,
       utilization,
@@ -226,11 +239,13 @@ export async function getEmployeeDetail(
     .limit(1);
   if (!row) throw new NotFoundError("Employee not found.");
 
-  const [summary, assignments, availability, history] = await Promise.all([
+  const [summary, assignments, availability, history, documents, assets] = await Promise.all([
     enrich(db, [row as EmployeeBase]),
     selectAssignments(db, { where: eq(projectAssignments.employeeId, id) }),
     listAvailability(db, { employeeId: id, from: addDaysOnly(todayDateOnly(), -365), to: addDaysOnly(todayDateOnly(), 365) }),
     listHistory(db, user, { employeeId: id, page: 1, pageSize: 40 }),
+    listDocuments(db, user, id),
+    listAssets(db, id),
   ]);
 
   const pastProjectsMap = new Map<string, { projectId: string; projectName: string; projectCode: string; startDate: string; endDate: string }>();
@@ -248,6 +263,8 @@ export async function getEmployeeDetail(
 
   return {
     ...summary[0],
+    documents,
+    assets,
     assignments,
     availability,
     history: history.items,
@@ -307,6 +324,10 @@ export async function createEmployee(
         hireDate: (input.hireDate as string | null) ?? null,
         avatarColor: (input.avatarColor as string) ?? "#6366f1",
         notes: (input.notes as string | null) ?? null,
+        nationality: (input.nationality as string | null) ?? null,
+        dateOfBirth: (input.dateOfBirth as string | null) ?? null,
+        emergencyContactName: (input.emergencyContactName as string | null) ?? null,
+        emergencyContactPhone: (input.emergencyContactPhone as string | null) ?? null,
       })
       .returning({ id: employees.id });
 
@@ -392,6 +413,16 @@ export async function updateEmployee(
         hireDate: patch.hireDate !== undefined ? (patch.hireDate as string | null) : current.hireDate,
         avatarColor: (patch.avatarColor as string) ?? current.avatarColor,
         notes: patch.notes !== undefined ? (patch.notes as string | null) : current.notes,
+        nationality: patch.nationality !== undefined ? (patch.nationality as string | null) : current.nationality,
+        dateOfBirth: patch.dateOfBirth !== undefined ? (patch.dateOfBirth as string | null) : current.dateOfBirth,
+        emergencyContactName:
+          patch.emergencyContactName !== undefined
+            ? (patch.emergencyContactName as string | null)
+            : current.emergencyContactName,
+        emergencyContactPhone:
+          patch.emergencyContactPhone !== undefined
+            ? (patch.emergencyContactPhone as string | null)
+            : current.emergencyContactPhone,
         updatedAt: new Date(),
       })
       .where(eq(employees.id, id));

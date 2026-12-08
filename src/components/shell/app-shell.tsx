@@ -40,6 +40,18 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
     setMobileOpen(false);
   }, [pathname]);
 
+  // "[" collapses or expands the sidebar (ignored while typing).
+  React.useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "[" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target?.isContentEditable) return;
+      setCollapsed((value) => !value);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   async function signOut() {
     try {
       await apiFetch("/api/auth/logout", { method: "POST" });
@@ -57,7 +69,10 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
   return (
     <SessionProvider user={user}>
       <TooltipProvider delayDuration={200}>
-        <div className="flex min-h-screen bg-canvas">
+        <a href="#main" className="pf-skip-link">
+          Skip to content
+        </a>
+        <div className="flex min-h-screen">
           <Sidebar
             user={user}
             collapsed={collapsed}
@@ -68,25 +83,42 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
           />
           <div className="flex min-w-0 flex-1 flex-col">
             <Topbar user={user} onOpenMobile={() => setMobileOpen(true)} onSignOut={signOut} />
-            <main id="main" className="mx-auto w-full max-w-[1600px] flex-1 px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:pb-10">
-              {children}
+            <main
+              id="main"
+              tabIndex={-1}
+              className="mx-auto w-full max-w-[1600px] flex-1 px-4 pb-24 pt-5 outline-none sm:px-6 lg:px-8 lg:pb-10"
+            >
+              {/* Keyed by path so each page eases in on navigation. */}
+              <div key={pathname} className="pf-page-enter">
+                {children}
+              </div>
             </main>
           </div>
         </div>
 
-        <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        <nav
+          aria-label="Primary"
+          className="pf-glass fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200/80 px-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
+        >
           {mobileItems.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition-colors",
-                  active ? "text-indigo-600" : "text-slate-500",
+                  "relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-medium transition-colors",
+                  active ? "text-indigo-600 dark:text-indigo-300" : "text-slate-500",
                 )}
               >
-                <item.icon className="h-[18px] w-[18px]" />
+                <span
+                  className={cn(
+                    "absolute top-0 h-0.5 w-8 rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-300",
+                    active ? "opacity-100" : "scale-x-0 opacity-0",
+                  )}
+                />
+                <item.icon className={cn("h-[18px] w-[18px] transition-transform duration-200", active && "-translate-y-px")} />
                 {item.label.split(" ")[0]}
               </Link>
             );
@@ -95,6 +127,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
             type="button"
             onClick={() => setMobileOpen(true)}
             className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-medium text-slate-500"
+            aria-label="Open full menu"
           >
             <Menu className="h-[18px] w-[18px]" />
             More

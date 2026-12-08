@@ -1,5 +1,6 @@
 "use client";
 
+import { ChartCardSkeleton, ListSkeleton, SkeletonRegion, StatGridSkeleton } from "@/components/skeletons";
 import * as React from "react";
 import Link from "next/link";
 import {
@@ -21,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, Progress, Skeleton } from "@/components/ui/controls";
 import { PageHeader, SectionHeader, StatCard, EmptyState } from "@/components/ui/layout-bits";
 import { ChangeBadge, PriorityBadge, StatusBadge } from "@/components/status";
-import { StatusDonut, VolumeChart } from "@/components/charts";
+import { StatusDonut, VolumeChart } from "@/components/charts-lazy";
 import { useOverview } from "@/lib/queries";
 import { useSession } from "@/components/shell/session";
 import { formatDate, formatDateTime, relativeFromToday, todayDateOnly } from "@/lib/dates";
@@ -80,7 +81,7 @@ function OverviewBody({ data }: { data: OverviewStats }) {
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="pf-stagger grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label="Active productions"
           value={kpis.activeProjects}
@@ -388,20 +389,18 @@ function describeChange(event: OverviewStats["recentChanges"][number]) {
 
 function OverviewSkeleton() {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {Array.from({ length: 6 }).map((_, index) => (
-          <Skeleton key={index} className="h-[104px]" />
-        ))}
+    <SkeletonRegion label="Loading overview" className="flex flex-col gap-4">
+      <StatGridSkeleton count={6} className="md:grid-cols-3 xl:grid-cols-6" />
+      <div className="grid gap-4 xl:grid-cols-3">
+        <ChartCardSkeleton className="xl:col-span-2" />
+        <ChartCardSkeleton />
       </div>
       <div className="grid gap-4 xl:grid-cols-3">
-        <Skeleton className="h-[330px] xl:col-span-2" />
-        <Skeleton className="h-[330px]" />
+        <ChartCardSkeleton className="xl:col-span-2" height={180} />
+        <div className="pf-card rounded-xl border border-slate-200/70 p-5">
+          <ListSkeleton rows={5} />
+        </div>
       </div>
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Skeleton className="h-[300px] xl:col-span-2" />
-        <Skeleton className="h-[300px]" />
-      </div>
-    </div>
+    </SkeletonRegion>
   );
 }

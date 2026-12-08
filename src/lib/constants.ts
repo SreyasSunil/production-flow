@@ -305,6 +305,22 @@ export const AVAILABILITY_TYPE_LABELS: Record<string, string> = {
   partial: "Partial",
 };
 
+export const DOCUMENT_TYPE_LABELS: Record<string, string> = {
+  emirates_id: "Emirates ID",
+  visa: "Visa",
+  passport: "Passport",
+  labour_card: "Labour card",
+  driving_licence: "Driving licence",
+  licence: "Licence",
+  certification: "Certification",
+  other: "Other document",
+};
+export const DOCUMENT_TYPES = Object.keys(DOCUMENT_TYPE_LABELS);
+/** Identity & residency documents; the rest are licences and certifications. */
+export const IDENTITY_DOCUMENT_TYPES = ["emirates_id", "visa", "passport", "labour_card"];
+/** Documents expiring within this many days are flagged. */
+export const DOCUMENT_EXPIRY_WARNING_DAYS = 60;
+
 export const ASSIGNMENT_STATUSES = Object.keys(ASSIGNMENT_STATUS_META) as AssignmentStatus[];
 export const PROJECT_STATUSES = Object.keys(PROJECT_STATUS_META) as ProjectStatus[];
 export const PRIORITIES = Object.keys(PRIORITY_META) as Priority[];

@@ -9,7 +9,7 @@ const variants = {
   danger: "bg-rose-50 text-rose-700 ring-rose-200",
   info: "bg-sky-50 text-sky-700 ring-sky-200",
   outline: "bg-transparent text-slate-600 ring-slate-300",
-  dark: "bg-slate-900 text-white ring-slate-900",
+  dark: "bg-slate-900 text-white ring-slate-900 dark:bg-indigo-500 dark:ring-indigo-500",
 };
 
 export function Badge({

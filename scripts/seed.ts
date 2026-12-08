@@ -1,9 +1,10 @@
 import "dotenv/config";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createStandaloneDb } from "../src/server/db/client";
 import * as s from "../src/server/db/schema";
 import { hashPassword } from "../src/lib/password";
-import { DEFAULT_ROLES, PERMISSIONS } from "../src/lib/permissions";
+import { DEFAULT_ROLES, ROLE_KEYS } from "../src/lib/permissions";
+import { syncRoles } from "../src/server/roles-sync";
 
 /**
  * Creates the production-team workspace shell only.
@@ -20,7 +21,7 @@ async function truncateAll(db: Awaited<ReturnType<typeof createStandaloneDb>>["d
   await db.execute(sql`
     TRUNCATE TABLE
       assignment_change_events, audit_logs, notifications, saved_calendar_views,
-      employee_availability, project_assignments, project_staffing_requirements,
+      employee_availability, employee_documents, employee_assets, project_assignments, project_staffing_requirements,
       project_milestones, projects, sessions, users, employee_skills, employees,
       designations, departments, skills, role_permissions, permissions, roles,
       clients, venues, settings
@@ -42,46 +43,14 @@ async function main() {
     await truncateAll(db);
   }
 
-  /* ----------------------------- Roles ----------------------------- */
+  /* --------------------- Roles & permissions ---------------------- */
 
-  const roleIds: Record<string, string> = {};
-  for (const role of DEFAULT_ROLES) {
-    const [row] = await db
-      .insert(s.roles)
-      .values({
-        key: role.key,
-        name: role.name,
-        description: role.description,
-        rank: role.rank,
-        isSystem: true,
-      })
-      .returning({ id: s.roles.id });
-    roleIds[role.key] = row.id;
-  }
-
-  const permissionIds: Record<string, string> = {};
-  for (const permission of PERMISSIONS) {
-    const [row] = await db
-      .insert(s.permissions)
-      .values({
-        key: permission.key,
-        name: permission.name,
-        group: permission.group,
-        description: permission.description ?? null,
-      })
-      .returning({ id: s.permissions.id });
-    permissionIds[permission.key] = row.id;
-  }
-
-  for (const role of DEFAULT_ROLES) {
-    if (role.permissions.length === 0) continue;
-    await db.insert(s.rolePermissions).values(
-      role.permissions.map((key) => ({
-        roleId: roleIds[role.key],
-        permissionId: permissionIds[key],
-      })),
-    );
-  }
+  await syncRoles(db);
+  const [superAdminRole] = await db
+    .select({ id: s.roles.id })
+    .from(s.roles)
+    .where(eq(s.roles.key, ROLE_KEYS.SUPER_ADMIN))
+    .limit(1);
 
   /* -------------------------- Departments -------------------------- */
 
@@ -145,7 +114,7 @@ async function main() {
       name: "Workspace Admin",
       email: ADMIN_EMAIL,
       passwordHash: hashPassword(ADMIN_PASSWORD),
-      roleId: roleIds.super_admin,
+      roleId: superAdminRole.id,
       isActive: true,
     })
     .returning({ id: s.users.id });
@@ -177,8 +146,8 @@ async function main() {
       key: "workspace",
       value: {
         companyName: "ProductionFlow",
-        timezone: "Asia/Qatar",
-        currency: "QAR",
+        timezone: "Asia/Dubai",
+        currency: "AED",
         weekStartsOn: 1,
         workingDays: [1, 2, 3, 4, 5],
       },

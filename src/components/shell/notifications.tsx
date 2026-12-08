@@ -1,11 +1,11 @@
 "use client";
 
+import { ListSkeleton, SkeletonRegion } from "@/components/skeletons";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck, CircleAlert, Inbox, Sparkles } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Spinner } from "@/components/ui/layout-bits";
 import { apiFetch, queryKeys } from "@/lib/client";
 import type { NotificationItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -94,9 +94,9 @@ export function NotificationsMenu() {
 
         <div className="pf-scroll max-h-[380px] overflow-y-auto">
           {isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-500">
-              <Spinner /> Loading…
-            </div>
+            <SkeletonRegion label="Loading notifications" className="px-3 py-3">
+              <ListSkeleton rows={4} />
+            </SkeletonRegion>
           ) : items.length === 0 ? (
             <div className="flex flex-col items-center gap-1.5 px-4 py-10 text-center">
               <Bell className="h-5 w-5 text-slate-300" />

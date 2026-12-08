@@ -125,17 +125,13 @@ export function Spinner({ className }: { className?: string }) {
   return <Loader2 className={cn("h-4 w-4 animate-spin text-slate-400", className)} />;
 }
 
-export function LoadingBlock({ label = "Loading…", rows = 4 }: { label?: string; rows?: number }) {
+export function LoadingBlock({ label = "Loading", rows = 4 }: { label?: string; rows?: number }) {
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2 text-xs text-slate-500">
-        <Spinner /> {label}
-      </div>
-      <div className="flex flex-col gap-2">
-        {Array.from({ length: rows }).map((_, index) => (
-          <div key={index} className="pf-pulse h-12 rounded-xl bg-slate-100" />
-        ))}
-      </div>
+    <div role="status" aria-busy="true" className="flex flex-col gap-2">
+      <span className="sr-only">{label}…</span>
+      {Array.from({ length: rows }).map((_, index) => (
+        <div key={index} aria-hidden className="pf-shimmer h-12 rounded-xl bg-slate-200/70" />
+      ))}
     </div>
   );
 }

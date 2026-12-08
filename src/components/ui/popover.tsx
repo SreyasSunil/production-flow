@@ -19,7 +19,7 @@ export const PopoverContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        "z-50 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-lg outline-none data-[state=open]:pf-pop",
+        "pf-glass-strong z-50 w-72 rounded-xl border border-slate-200/80 p-3 shadow-xl outline-none data-[state=open]:pf-pop data-[state=closed]:pf-pop-out",
         className,
       )}
       {...props}
@@ -41,7 +41,7 @@ export const TooltipContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        "z-50 rounded-md bg-slate-900 px-2 py-1 text-[11px] font-medium text-white shadow-md data-[state=delayed-open]:pf-fade-in",
+        "z-50 rounded-md bg-slate-900 px-2 py-1 text-[11px] font-medium text-white shadow-md data-[state=delayed-open]:pf-pop dark:bg-[#1e293b] dark:ring-1 dark:ring-white/10",
         className,
       )}
       {...props}

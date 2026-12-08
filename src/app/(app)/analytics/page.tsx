@@ -1,5 +1,6 @@
 "use client";
 
+import { AnalyticsSkeleton, SkeletonRegion } from "@/components/skeletons";
 import * as React from "react";
 import Link from "next/link";
 import {
@@ -16,14 +17,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Avatar, Progress } from "@/components/ui/controls";
-import { EmptyState, PageHeader, StatCard } from "@/components/ui/layout-bits";
+import { EmptyState, PageHeader, Spinner, StatCard } from "@/components/ui/layout-bits";
 import { ExportLink } from "@/components/export-buttons";
 import {
   AllocationBarChart,
   ChangeAreaChart,
   CompletedVolumeChart,
   StatusDonut,
-} from "@/components/charts";
+} from "@/components/charts-lazy";
 import { useAnalytics } from "@/lib/queries";
 import { useSession } from "@/components/shell/session";
 import { can } from "@/components/shell/nav-config";
@@ -107,7 +108,7 @@ export default function AnalyticsPage() {
                 className={cn(
                   "rounded-md px-2 py-1 text-[11px] font-medium transition-colors",
                   activePreset === preset.label
-                    ? "bg-slate-900 text-white"
+                    ? "bg-slate-900 text-white dark:bg-indigo-500"
                     : "text-slate-500 hover:bg-slate-100 hover:text-slate-800",
                 )}
               >
@@ -115,7 +116,7 @@ export default function AnalyticsPage() {
               </button>
             ))}
           </div>
-          {isFetching && !isLoading ? <span className="pf-spin text-slate-400" /> : null}
+          {isFetching && !isLoading ? <Spinner /> : null}
           <span className="ml-auto text-[11px] text-slate-400">
             {formatDate(from, "dd MMM yyyy")} → {formatDate(to, "dd MMM yyyy")}
           </span>
@@ -130,17 +131,12 @@ export default function AnalyticsPage() {
           </button>
         </Card>
       ) : isLoading || !data || !kpis ? (
-        <div className="grid gap-3">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, index) => (
-              <div key={index} className="pf-pulse h-24 rounded-xl bg-slate-100" />
-            ))}
-          </div>
-          <div className="pf-pulse h-72 rounded-xl bg-slate-100" />
-        </div>
+        <SkeletonRegion label="Loading analytics">
+          <AnalyticsSkeleton />
+        </SkeletonRegion>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="pf-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard
               label="Projects in window"
               value={kpis.projects}

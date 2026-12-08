@@ -3,6 +3,7 @@
 import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "sonner";
+import { ThemeProvider, useTheme } from "@/components/theme";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = React.useState(
@@ -23,19 +24,28 @@ export function Providers({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <QueryClientProvider client={queryClient}>
-      {children}
-      <Toaster
-        position="bottom-right"
-        toastOptions={{
-          classNames: {
-            toast:
-              "rounded-xl border border-slate-200 bg-white text-slate-900 shadow-lg text-sm",
-            description: "text-slate-500",
-            actionButton: "bg-indigo-600 text-white",
-          },
-        }}
-      />
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        {children}
+        <ThemedToaster />
+      </QueryClientProvider>
+    </ThemeProvider>
+  );
+}
+
+function ThemedToaster() {
+  const { resolved } = useTheme();
+  return (
+    <Toaster
+      position="bottom-right"
+      theme={resolved}
+      toastOptions={{
+        classNames: {
+          toast: "pf-glass-strong rounded-xl border border-slate-200 text-slate-900 shadow-lg text-sm",
+          description: "text-slate-500",
+          actionButton: "bg-indigo-600 text-white",
+        },
+      }}
+    />
   );
 }

@@ -5,6 +5,7 @@ import {
   PROJECT_STATUSES,
   PROJECT_TYPES,
   CHANGE_TYPES,
+  DOCUMENT_TYPES,
 } from "@/lib/constants";
 
 export const dateOnly = z
@@ -70,6 +71,10 @@ export const employeeCreateSchema = z.object({
   hireDate: optionalDate,
   avatarColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#6366f1"),
   notes: nullableText(),
+  nationality: nullableText(80),
+  dateOfBirth: optionalDate,
+  emergencyContactName: nullableText(120),
+  emergencyContactPhone: nullableText(40),
   skillIds: z.array(idSchema).max(40).optional(),
 });
 
@@ -90,6 +95,46 @@ export const availabilityCreateSchema = z
     message: "End date must be on or after the start date.",
     path: ["endDate"],
   });
+
+const documentBaseSchema = z.object({
+  type: z.enum(DOCUMENT_TYPES as [string, ...string[]]),
+  title: nullableText(160),
+  number: nullableText(80),
+  issuedOn: optionalDate,
+  expiresOn: optionalDate,
+  notes: nullableText(1000),
+});
+const issuedBeforeExpiry = (value: { issuedOn?: string | null; expiresOn?: string | null }) =>
+  !value.issuedOn || !value.expiresOn || value.issuedOn <= value.expiresOn;
+
+export const documentCreateSchema = documentBaseSchema.refine(issuedBeforeExpiry, {
+  message: "Expiry must be on or after the issue date.",
+  path: ["expiresOn"],
+});
+export const documentUpdateSchema = documentBaseSchema.partial().refine(issuedBeforeExpiry, {
+  message: "Expiry must be on or after the issue date.",
+  path: ["expiresOn"],
+});
+
+const assetBaseSchema = z.object({
+  name: z.string().trim().min(1, "Name the asset.").max(160),
+  assetTag: nullableText(80),
+  issuedOn: optionalDate,
+  returnedOn: optionalDate,
+  condition: nullableText(120),
+  notes: nullableText(1000),
+});
+const issuedBeforeReturn = (value: { issuedOn?: string | null; returnedOn?: string | null }) =>
+  !value.issuedOn || !value.returnedOn || value.issuedOn <= value.returnedOn;
+
+export const assetCreateSchema = assetBaseSchema.refine(issuedBeforeReturn, {
+  message: "Return date must be on or after the issue date.",
+  path: ["returnedOn"],
+});
+export const assetUpdateSchema = assetBaseSchema.partial().refine(issuedBeforeReturn, {
+  message: "Return date must be on or after the issue date.",
+  path: ["returnedOn"],
+});
 
 /* ------------------------------ Projects ------------------------------ */
 
