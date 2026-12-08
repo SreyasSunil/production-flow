@@ -2,7 +2,7 @@
 
 > Living document. Update this file after every material change. It is the single source of truth for architecture, data model, implementation status, verification results and build notes.
 
-**Last updated:** 2026-12-07 (simplified to production-team scheduling with an empty workspace)
+**Last updated:** 2026-12-08 (bug fixes from full review and end-to-end test)
 
 ---
 
@@ -251,7 +251,7 @@ Admin account — password `Production@123`:
 
 ```bash
 npx tsc --noEmit     # clean
-npm test             # 26 tests / 3 files, all passing
+npm test             # 30 tests / 4 files, all passing
 npm run build        # production build succeeds
 ```
 
@@ -260,6 +260,7 @@ Test files (`tests/`):
 - `conflicts.test.ts` (8) — clean allocation, double-booking, cancelled rows ignored, leave, inactive team members, outside-window warning, edit exclusion, role mismatch.
 - `authorization.test.ts` (13) — permission catalog integrity, admin isolation, production-coordinator scheduling rights, production-role ranking, project-coordinator read-only, global-role policy, production-manager override policy, project scoping, staffed vs managerial access, unknown project.
 - `assignment-history.test.ts` (5) — event per mutation with original values retained, conflict block + authorized override, override permission rejection, DB-level immutability for both history tables.
+- `team-and-analytics.test.ts` (4) — analytics month buckets span the selected window; deactivation refused while upcoming bookings exist and allowed once they are cancelled; inactive people with bookings in range still appear on the calendar.
 
 Tests use an isolated in-memory PGlite DB (`PGLITE_DATA_DIR=memory://`, `AUTH_SECRET` set in `vitest.config.ts`).
 
@@ -301,6 +302,17 @@ Session cookie: `pf_session` (httpOnly, sameSite=lax, secure in production, 30-d
 ---
 
 ## 13. Build Notes & Change Log
+
+### 2026-12-08 — Review fixes
+- Login page no longer pre-fills or prints the default admin credentials; Sign in stays disabled until the form has hydrated (an early click used to fall through to a native GET submit).
+- Analytics "Production volume" now buckets every month of the selected window (it previously showed the 12 months *before* the window). Monthly counts on analytics and overview now respect project visibility, and the "completed" series is computed.
+- Deactivating a team member (DELETE or status → inactive) is refused with a 409 listing their upcoming bookings; release, replace or cancel them first. Anyone ever booked (including only-cancelled bookings) is deactivated, never hard-deleted — the hard delete used to fail with a 500.
+- Calendar shows inactive people who still hold a booking in range, so those bookings never silently disappear.
+- `api()` returns 404 for a malformed `[id]` route segment instead of a 500.
+- CSV exports page through all rows (previously capped at 200 projects / 500 assignments).
+- Calendar bars, week chips and the mobile agenda show project names instead of codes.
+- Client `ApiError.details` only carries field-validation arrays; object-shaped conflict details no longer crash form error handling.
+- npm override pins `next`'s nested `postcss` to 8.5.34 (fixes GHSA-qx2v-qp2m-jg93 and related advisories; `npm audit --omit=dev` is clean).
 
 ### 2026-12-07 — Production-team simplification
 - Scope reduced to four production roles: Project Manager, Production Manager, Production Coordinator and Project Coordinator.

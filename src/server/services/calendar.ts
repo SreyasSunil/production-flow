@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, inArray, lte, ne, or, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
 import type { AuthUser } from "@/lib/auth";
@@ -195,7 +195,14 @@ export async function getCalendar(
 
   // Everyone on the production team, including people with no allocation yet,
   // so the calendar shows an empty lane instead of hiding them.
-  const peopleConditions: SQL[] = [ne(employees.status, "inactive")];
+  // Inactive people are hidden, unless they still hold a booking in this range
+  // (older data) — otherwise that booking would silently disappear from view.
+  const bookedIds = [...new Set(assignments.map((assignment) => assignment.employeeId))];
+  const peopleConditions: SQL[] = [
+    bookedIds.length
+      ? or(ne(employees.status, "inactive"), inArray(employees.id, bookedIds))!
+      : ne(employees.status, "inactive"),
+  ];
   if (employeeIds.length) peopleConditions.push(inArray(employees.id, employeeIds));
   if (designationIds.length) peopleConditions.push(inArray(employees.designationId, designationIds));
   if (departmentIds.length) peopleConditions.push(inArray(employees.departmentId, departmentIds));

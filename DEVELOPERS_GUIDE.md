@@ -161,7 +161,7 @@ Diff the patch against the current row, then write **one** change event containi
 
 - Replacement: `POST /api/assignments/[id]/replace` records a `reassigned` event and closes the old allocation.
 - Bulk assign: `POST /api/assignments/bulk` writes per-person assignments/events in one transaction.
-- Conflict preview: `POST /api/assignments/conflicts`.
+- Conflict preview: `GET /api/assignments/conflicts?projectId=&employeeId=&startDate=&endDate=`.
 - Cancel: `DELETE /api/assignments/[id]` with a reason (status becomes `cancelled`).
 
 ### Conflict rules
@@ -241,6 +241,7 @@ When asserting driver errors, remember Drizzle wraps the cause; walk `error.caus
 
 - `npm run build` then `npm start`.
 - `@tailwindcss/node` is pinned to `magic-string@0.30.21` via `package.json` overrides. Tailwind 4.3.5 otherwise pulls ESM-only `magic-string@1.x`, which breaks Next 15's webpack CSS loader with `ERR_REQUIRE_ESM`.
+- `next`'s nested `postcss` is pinned to `8.5.34` via overrides (Next 15.5 bundles a vulnerable 8.4.31). Drop it when upgrading Next to a release that ships a patched postcss.
 - Set `DATABASE_URL` to managed PostgreSQL and a strong `AUTH_SECRET` (32+ random bytes).
 - Run `npm run db:migrate` during release; the app also self-migrates on boot.
 - Health check: `GET /api/health`.
@@ -260,3 +261,5 @@ When asserting driver errors, remember Drizzle wraps the cause; walk `error.caus
 - Rendering `<thead>`/`<tbody>` directly inside `TableShell` without a `<table>`.
 - Running seed/reset while the dev server holds the PGlite file.
 - Writing directly to immutable tables in scripts or maintenance jobs.
+- Assuming `ApiError.details` is always present: it is only set for field-validation errors (an array). Conflict details (409) are not passed through to forms.
+- Deactivating someone who is still booked: the server refuses (409). Release, replace or cancel their upcoming bookings first.

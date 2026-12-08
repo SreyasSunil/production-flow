@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ZodError, type ZodType } from "zod";
-import { AppError, ForbiddenError, UnauthorizedError, ValidationError } from "@/lib/errors";
+import { AppError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from "@/lib/errors";
 import { getCurrentUser, requirePermission, type AuthUser } from "@/lib/auth";
 
 export type RouteContext = { params: Promise<Record<string, string>> };
@@ -71,12 +71,22 @@ function assertSameOrigin(req: NextRequest) {
   }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A malformed `[id]` segment can never match a record: answer 404 instead of letting Postgres throw. */
+async function assertValidIdParam(ctx: RouteContext | undefined) {
+  const params = ctx?.params ? await ctx.params : undefined;
+  const id = (params as { id?: unknown } | undefined)?.id;
+  if (typeof id === "string" && !UUID_RE.test(id)) throw new NotFoundError();
+}
+
 type Handler = (req: NextRequest, ctx: RouteContext) => Promise<unknown>;
 
 export function api(fn: Handler) {
   return async (req: NextRequest, ctx: RouteContext) => {
     try {
       if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) assertSameOrigin(req);
+      await assertValidIdParam(ctx);
       const result = await fn(req, ctx);
       if (result instanceof Response) return result;
       return NextResponse.json(result ?? { ok: true });

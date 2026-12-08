@@ -331,6 +331,35 @@ export async function createEmployee(
   return getEmployeeDetail(db, user, id);
 }
 
+/**
+ * Refuse to deactivate someone who is still booked today or later: their bookings
+ * would stay live but vanish from the calendar. They must be released or replaced first.
+ */
+async function assertNoUpcomingBookings(db: AppDatabase, employeeId: string, name: string) {
+  const upcoming = await selectAssignments(db, {
+    where: and(
+      eq(projectAssignments.employeeId, employeeId),
+      ne(projectAssignments.status, "cancelled"),
+      gte(projectAssignments.endDate, todayDateOnly()),
+    ),
+  });
+  if (!upcoming.length) return;
+  const list = upcoming.map((row) => `${row.projectName} (${row.startDate} → ${row.endDate})`).join(", ");
+  throw new ConflictError(
+    `${name} still has ${upcoming.length} upcoming booking${upcoming.length === 1 ? "" : "s"}: ${list}. ` +
+      "Release, replace or cancel them before deactivating.",
+    {
+      upcomingAssignments: upcoming.map((row) => ({
+        id: row.id,
+        projectId: row.projectId,
+        projectName: row.projectName,
+        startDate: row.startDate,
+        endDate: row.endDate,
+      })),
+    },
+  );
+}
+
 export async function updateEmployee(
   db: AppDatabase,
   user: AuthUser,
@@ -340,6 +369,9 @@ export async function updateEmployee(
 ): Promise<EmployeeDetail> {
   const [current] = await db.select().from(employees).where(eq(employees.id, id)).limit(1);
   if (!current) throw new NotFoundError("Employee not found.");
+  if (patch.status === "inactive" && current.status !== "inactive") {
+    await assertNoUpcomingBookings(db, id, `${current.firstName} ${current.lastName}`);
+  }
 
   await db.transaction(async (tx) => {
     const txdb = tx as unknown as AppDatabase;
@@ -400,9 +432,12 @@ export async function deactivateEmployee(
   const [assignmentCount] = await db
     .select({ total: count() })
     .from(projectAssignments)
-    .where(and(eq(projectAssignments.employeeId, id), ne(projectAssignments.status, "cancelled")));
+    // Cancelled bookings still reference this person (and their history), so they count too:
+    // anyone who was ever booked is deactivated, never hard-deleted.
+    .where(eq(projectAssignments.employeeId, id));
 
   if (Number(assignmentCount?.total ?? 0) > 0) {
+    await assertNoUpcomingBookings(db, id, `${current.firstName} ${current.lastName}`);
     await db
       .update(employees)
       .set({ status: "inactive", updatedAt: new Date() })

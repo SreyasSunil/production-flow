@@ -6,16 +6,22 @@ import { getCalendar } from "@/server/services/calendar";
 import { PROJECT_STATUS_META, PRIORITY_META, ASSIGNMENT_STATUS_META, PROJECT_TYPE_LABELS } from "@/lib/constants";
 import { formatRange } from "@/lib/dates";
 
+/** Read every page of a paginated list, so exports are never silently truncated. */
+async function fetchAll<T>(load: (page: number) => Promise<{ items: T[]; totalPages: number }>): Promise<T[]> {
+  const items: T[] = [];
+  for (let page = 1; ; page += 1) {
+    const result = await load(page);
+    items.push(...result.items);
+    if (page >= result.totalPages || !result.items.length) return items;
+  }
+}
+
 export type ExportTable = { filename: string; rows: (string | number | null | undefined)[][] };
 
 export async function projectsExport(db: AppDatabase, user: AuthUser): Promise<ExportTable> {
-  const { items } = await listProjects(db, user, {
-    archived: "all",
-    page: 1,
-    pageSize: 200,
-    sort: "startDate",
-    dir: "asc",
-  });
+  const items = await fetchAll((page) =>
+    listProjects(db, user, { archived: "all", page, pageSize: 100, sort: "startDate", dir: "asc" }),
+  );
   return {
     filename: `productionflow-projects-${new Date().toISOString().slice(0, 10)}.csv`,
     rows: [
@@ -54,7 +60,7 @@ export async function projectsExport(db: AppDatabase, user: AuthUser): Promise<E
 }
 
 export async function assignmentsExport(db: AppDatabase, user: AuthUser): Promise<ExportTable> {
-  const { items } = await listAssignments(db, user, { page: 1, pageSize: 500 });
+  const items = await fetchAll((page) => listAssignments(db, user, { page, pageSize: 100 }));
   return {
     filename: `productionflow-assignments-${new Date().toISOString().slice(0, 10)}.csv`,
     rows: [

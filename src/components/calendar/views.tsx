@@ -63,7 +63,7 @@ function AssignmentChip({
     >
       {conflict ? <AlertTriangle className="h-2.5 w-2.5 shrink-0 text-rose-500" /> : null}
       <span className="truncate font-medium text-slate-700">{assignment.employeeName.split(" ")[0]}</span>
-      <span className="truncate text-slate-400">· {assignment.projectCode}</span>
+      <span className="truncate text-slate-400">· {assignment.projectName}</span>
     </div>
   );
 }
@@ -745,7 +745,7 @@ function ResizableBar({
       title={`${assignment.projectName}\n${formatRange(start, end)}${conflict ? `\n⚠ ${conflict.message}` : ""}`}
     >
       {conflict ? <AlertTriangle className="mr-0.5 h-2.5 w-2.5 shrink-0" /> : null}
-      <span className="truncate">{assignment.projectCode}</span>
+      <span className="truncate">{assignment.projectName}</span>
       {canEdit ? (
         <>
           <button
@@ -800,7 +800,7 @@ export function CalendarAgenda({ data }: { data: CalendarPayload }) {
                 />
                 <span className="truncate text-[11px] text-slate-700">{assignment.employeeName}</span>
                 <span className="ml-auto truncate text-[10px] text-slate-400">
-                  {assignment.projectCode} · {assignment.designationName}
+                  {assignment.projectName} · {assignment.designationName}
                 </span>
               </div>
             ))}
