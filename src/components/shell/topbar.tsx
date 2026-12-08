@@ -30,6 +30,7 @@ import { CommandPalette } from "@/components/shell/command-palette";
 import { NotificationsMenu } from "@/components/shell/notifications";
 import { can, type SessionUser } from "@/components/shell/nav-config";
 import { useActiveNavItem } from "@/components/shell/sidebar";
+import { ThemeSegmented, ThemeToggle } from "@/components/theme";
 
 export function Topbar({
   user,
@@ -88,6 +89,7 @@ export function Topbar({
           {activeItem ? (
             <Link
               href={activeItem.href}
+              aria-current={isDetail ? undefined : "page"}
               className="truncate font-medium text-slate-700 transition-colors hover:text-slate-900"
             >
               {activeItem.label}
@@ -126,6 +128,8 @@ export function Topbar({
 
           <QuickCreate user={user} />
 
+          <ThemeToggle />
+
           <NotificationsMenu />
 
           <div className="mx-0.5 h-5 w-px bg-slate-200" />
@@ -157,6 +161,10 @@ export function Topbar({
               <div className="mx-2 mb-1 rounded-md bg-slate-50 px-2 py-1 text-[10px] font-medium text-slate-500">
                 {user.roleName}
                 {user.designationName ? ` · ${user.designationName}` : ""}
+              </div>
+              <div className="px-2 pb-1.5 pt-1">
+                <div className="mb-1 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Theme</div>
+                <ThemeSegmented />
               </div>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
@@ -230,7 +238,7 @@ function QuickCreate({ user }: { user: SessionUser }) {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-slate-800 sm:px-3"
+          className="flex h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 text-xs font-medium text-white shadow-sm transition-all hover:bg-slate-800 active:scale-[0.97] dark:bg-gradient-to-br dark:from-indigo-500 dark:to-violet-600 dark:shadow-[0_6px_18px_-8px_rgba(99,102,241,0.8)] dark:hover:brightness-110 sm:px-3"
         >
           <Plus className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Create</span>

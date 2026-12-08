@@ -73,12 +73,22 @@ The form checks leave and existing bookings before it saves. If there is a clash
 | Review changes | **History** — every change is permanent and attributed |
 | Add leave or travel | Open the person from **Team**, then **Availability** |
 
-## Roles at a glance
+## Who signs in
 
-- **Project Manager** — full project and scheduling control on their projects.
-- **Production Manager** — scheduling and availability, but cannot override blocking conflicts.
-- **Production Coordinator** — day-to-day scheduling and availability updates.
-- **Project Coordinator** — read-only visibility of assigned projects and schedules.
+Team members (PMs) do not have logins. Three admin roles do:
+
+- **Super Admin** — everything, and the only role that manages users, roles and workspace settings.
+- **Head of Department** — creates and manages crew, projects, allocations and replacements, records documents and assets, and monitors utilisation.
+- **Higher Authority** — read-only view of the schedule, team, history and reports. ID and visa numbers are hidden.
+
+The four job titles (Project Manager, Production Manager, Production Coordinator, Project Coordinator) are designations you give team members.
+
+## Documents and assets
+
+Open a person from **Team**:
+
+- **Documents** — record Emirates ID, visa, passport, labour card, licences and certificates with expiry dates. Anything expired or expiring within 60 days is flagged on the profile and in **Documents needing renewal** on the Team page.
+- **Assets** — record company items issued to them and use **Mark returned** when they hand them back.
 
 Permissions are enforced on the server, not just hidden in the interface.
 

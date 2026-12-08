@@ -8,6 +8,7 @@ import type {
   AvailabilityRow,
   CalendarPayload,
   EmployeeDetail,
+  ExpiringDocumentRow,
   EmployeeSummary,
   HistoryEvent,
   HistoryOptionsPayload,
@@ -66,6 +67,14 @@ export function useEmployee(id: string | undefined) {
     queryKey: queryKeys.employee(id ?? ""),
     queryFn: () => apiFetch<EmployeeDetail>(`/api/employees/${id}`),
     enabled: !!id,
+  });
+}
+
+export function useExpiringDocuments(days?: number) {
+  return useQuery({
+    queryKey: ["documents-expiring", days ?? "default"],
+    queryFn: () =>
+      apiFetch<{ days: number; items: ExpiringDocumentRow[] }>(`/api/documents/expiring${toQuery({ days })}`),
   });
 }
 

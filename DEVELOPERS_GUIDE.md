@@ -24,7 +24,8 @@ Useful commands:
 
 | Command | Effect |
 |---|---|
-| `npm run dev` | Next dev server on port 3000 |
+| `npm run dev` | Next dev server on port 3000 (Turbopack) |
+| `npm run dev:webpack` | Dev server with the classic webpack compiler, if Turbopack misbehaves |
 | `npm run build` / `npm start` | Production build / serve |
 | `npm run lint` (`tsc --noEmit`) | Type check |
 | `npm test` | Vitest suite (in-memory PGlite) |
@@ -180,11 +181,12 @@ Calendar conflict indicators are computed in memory for display; writes always r
 
 ## 6. RBAC
 
-- Catalog: `src/lib/permissions.ts` (`PERMISSIONS`, 25 keys across Projects, Assignments, People, Calendar, History, Analytics, Administration).
-- Defaults: `DEFAULT_ROLES` (Super Admin, Management, Project Manager, Production Manager, Production Coordinator, Project Coordinator). Seeded into DB and editable in **Administration → Roles & permissions**.
+- Catalog: `src/lib/permissions.ts` (`PERMISSIONS`, 27 keys across Projects, Assignments, People, Calendar, History, Analytics, Administration).
+- Defaults: `DEFAULT_ROLES` — Super Admin (everything), Head of Department (every non-`admin.*` permission) and Higher Authority (view, history, analytics, exports). Team members do not sign in. Editable in **Administration → Roles & permissions**.
+- `syncRoles(db)` in `src/server/roles-sync.ts` runs from `scripts/migrate.ts` and `scripts/seed.ts`. It is idempotent: upserts the catalog, creates missing default roles, gives Super Admin every key, and moves users off `LEGACY_ROLE_KEYS` to Higher Authority before deleting those roles. When you add a permission, decide whether HOD (`WORKFLOW_PERMISSIONS`) or Higher Authority (`VIEW_PERMISSIONS`) gets it; existing databases pick up new keys for Super Admin on the next migrate, other roles via the admin screen.
 - Checks: `requireApiPermission(key)` in routes; `can(user, key)` client-side for UI only.
-- Project scope: Super Admin/Management see everything; others see projects they created or are staffed on. Managerial actions additionally require a managerial designation on that project.
-- Project Coordinators are intentionally read-only. Production Coordinators and Production Managers can schedule but cannot override blocking conflicts.
+- Project scope: all three login roles are global (`isGlobalRole`). The scoped path (projects a user created or is staffed on, managerial designation for managerial actions) is kept for any custom role added later.
+- Sensitive data: `employees.view_sensitive` shows document numbers in full; otherwise `maskNumber()` in `src/server/services/employee-records.ts` returns `•••• ` plus the last four characters. Never put document numbers in audit metadata.
 - Never trust IDs or permissions from the client — always re-check server-side.
 
 ---
@@ -207,13 +209,20 @@ Calendar conflict indicators are computed in memory for display; writes always r
 
 ## 8. UI Conventions
 
-- Tokens live in `src/app/globals.css` (`@theme`). Sidebar is always dark; the workspace canvas is light.
+- Tokens live in `src/app/globals.css` (`@theme`). The sidebar is always dark; the workspace follows the light/dark theme.
+- Dark mode: keep writing normal light classes (`bg-white`, `text-slate-700`, `bg-amber-50`); `src/app/theme-dark.css` re-points them under `html.dark`. Use a `dark:` class only where that mapping is wrong, e.g. a `bg-slate-900 text-white` chip (it would turn light with white text) needs `dark:bg-indigo-500`. Panels that are dark in both themes add `pf-dark-surface`.
+- Glass: `<Card>` is frosted via `pf-card` (components layer, so `bg-*` classes on a Card still win). Bars use `pf-glass`, overlays `pf-glass-strong`.
+- Motion: animation classes are Tailwind `@utility`s in `globals.css` (`pf-pop`, `pf-dialog-in`, `pf-fade-out` …), so variants like `data-[state=open]:pf-pop` work. Use `pf-stagger` on a grid to stagger its children and `pf-lift` on clickable cards. Reduced motion is handled globally.
+- Theme API: `useTheme()` / `ThemeToggle` / `ThemeSegmented` from `src/components/theme.tsx`. Branding (`SrMark`, `CraftedBy`, `AboutDialog`, `Splash`, `ConsoleSignature`) lives in `src/components/brand.tsx`; keep it subtle.
 - Status/role colours come from `src/lib/constants.ts`; always pair colour with a label or icon.
 - Use dialogs for create/edit, inline confirmation for destructive actions, and rows that navigate on click.
 - Tables use `TableShell` + `<table>` + `Th`/`Td`/`Tr`. `TableShell` only provides scroll/border wrappers — always render a real `<table>` inside it (otherwise React hydration complains that `<thead>`/`<tbody>` are children of `<div>`).
 - Mobile: dense calendar grids collapse to `MobileAgenda`; sidebar becomes a bottom nav.
-- Keyboard: `⌘K` / `Ctrl+K` opens search; `/` also opens it; `Esc` closes dialogs.
-- Toasts via Sonner; use `Skeleton`/`pf-pulse` for loading states.
+- Keyboard: `⌘K` / `Ctrl+K` opens search; `/` also opens it; `[` collapses the sidebar; `Esc` closes dialogs. Keep the skip link, `aria-current` on navigation and `aria-label` on icon-only buttons.
+- Toasts via Sonner. Loading states use the page-shaped skeletons in `src/components/skeletons.tsx` (`CalendarSkeleton`, `TableSkeleton`, `PersonCardGridSkeleton`, `DetailSkeleton`, `TimelineSkeleton`, `AnalyticsSkeleton`, `FormCardSkeleton`, `ListSkeleton` …) wrapped in `SkeletonRegion`, never spinners. A new route gets a `loading.tsx` that renders the same skeleton its page shows while data loads. A small `Spinner` is only for background refetches next to a count.
+- Animations that end in a transform must end on `transform: none`, or fixed-position children get positioned against that element instead of the window.
+- Import charts from `@/components/charts-lazy`, not `@/components/charts`, so Recharts (~150 KB) only loads when a chart is shown.
+- Judge speed on a production build (`npm run build && npm start`), not the dev server: dev compiles each route on first visit and ships unminified code.
 - Pages in `(app)` are client components; dynamic route params come from `useParams()`.
 
 ---
@@ -230,7 +239,8 @@ Configuration: `vitest.config.ts` forces `PGLITE_DATA_DIR=memory://` and a test 
 Required coverage:
 
 - **Scheduling:** clean allocation, double-booking, cancelled rows ignored, leave/availability, inactive team members, outside-project warning, edit exclusion, role mismatch.
-- **Authorization:** full super-admin catalog, no admin rights in other roles, coordinator read-only, global-role policy, production-manager override policy, project visibility, managerial access, unknown project.
+- **Authorization:** exactly three login roles, full super-admin catalog, `admin.*` only for Super Admin, HOD workflow rights, Higher Authority read-only and masked, global-role policy, project visibility, managerial access, unknown project. `roles-sync.test.ts` covers retiring legacy roles.
+- **Employee records:** document expiry status, masking and audit redaction, expiring list, asset return audit and date validation.
 - **History integrity:** event per mutation with original values retained, conflict block + authorized override, override permission rejection, DB-level immutability for both tables.
 
 When asserting driver errors, remember Drizzle wraps the cause; walk `error.cause` (see `errorChainMessage` in `tests/assignment-history.test.ts`).
@@ -240,6 +250,7 @@ When asserting driver errors, remember Drizzle wraps the cause; walk `error.caus
 ## 10. Build & Deployment
 
 - `npm run build` then `npm start`.
+- **Versioning:** bump the version on every change — minor for features, patch for fixes — with `npm version <x.y.z> --no-git-tag-version` (updates `package.json` and the lock file together), and start the change-log entry in `PROJECT_CONTEXT.md` with that version. The About dialog and console show the version and build date, injected by `next.config.ts`.
 - `@tailwindcss/node` is pinned to `magic-string@0.30.21` via `package.json` overrides. Tailwind 4.3.5 otherwise pulls ESM-only `magic-string@1.x`, which breaks Next 15's webpack CSS loader with `ERR_REQUIRE_ESM`.
 - `next`'s nested `postcss` is pinned to `8.5.34` via overrides (Next 15.5 bundles a vulnerable 8.4.31). Drop it when upgrading Next to a release that ships a patched postcss.
 - Set `DATABASE_URL` to managed PostgreSQL and a strong `AUTH_SECRET` (32+ random bytes).

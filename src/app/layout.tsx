@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Providers } from "@/components/providers";
+import { themeScript } from "@/components/theme";
+import { ConsoleSignature, Splash } from "@/components/brand";
 
 export const metadata: Metadata = {
   title: {
@@ -13,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0f1d",
+  themeColor: "#f5f6fa",
   width: "device-width",
   initialScale: 1,
 };
@@ -21,7 +23,13 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Applies the saved theme before first paint (no white flash in dark mode). */}
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className="min-h-screen antialiased">
+        <Splash />
+        <ConsoleSignature />
         <Providers>{children}</Providers>
       </body>
     </html>

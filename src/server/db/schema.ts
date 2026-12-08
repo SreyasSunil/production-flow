@@ -271,6 +271,10 @@ export const employees = pgTable(
     location: varchar("location", { length: 120 }),
     timezone: varchar("timezone", { length: 64 }).notNull().default("UTC"),
     hireDate: date("hire_date"),
+    nationality: varchar("nationality", { length: 80 }),
+    dateOfBirth: date("date_of_birth"),
+    emergencyContactName: varchar("emergency_contact_name", { length: 120 }),
+    emergencyContactPhone: varchar("emergency_contact_phone", { length: 40 }),
     avatarColor: varchar("avatar_color", { length: 24 }).notNull().default("#6366f1"),
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -298,6 +302,63 @@ export const employeeSkills = pgTable(
     yearsExperience: numeric("years_experience", { precision: 4, scale: 1 }),
   },
   (t) => [primaryKey({ columns: [t.employeeId, t.skillId] })],
+);
+
+export const documentTypeEnum = pgEnum("document_type", [
+  "emirates_id",
+  "visa",
+  "passport",
+  "labour_card",
+  "driving_licence",
+  "licence",
+  "certification",
+  "other",
+]);
+
+/** Identity documents, visas, licences and certifications, each with an optional expiry. */
+export const employeeDocuments = pgTable(
+  "employee_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    type: documentTypeEnum("type").notNull(),
+    /** Free label, e.g. "Rigging certificate" or "Employment visa". */
+    title: varchar("title", { length: 160 }),
+    number: varchar("number", { length: 80 }),
+    issuedOn: date("issued_on"),
+    expiresOn: date("expires_on"),
+    notes: text("notes"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("employee_documents_employee_idx").on(t.employeeId),
+    index("employee_documents_expiry_idx").on(t.expiresOn),
+  ],
+);
+
+/** Company property issued to a team member (laptop, phone, radio, vehicle…). */
+export const employeeAssets = pgTable(
+  "employee_assets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 160 }).notNull(),
+    assetTag: varchar("asset_tag", { length: 80 }),
+    issuedOn: date("issued_on"),
+    returnedOn: date("returned_on"),
+    condition: varchar("condition", { length: 120 }),
+    notes: text("notes"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("employee_assets_employee_idx").on(t.employeeId)],
 );
 
 export const employeeAvailability = pgTable(

@@ -48,10 +48,14 @@ export function EmployeeForm({
     employmentType: employee?.employmentType ?? "full_time",
     weeklyCapacityHours: employee?.weeklyCapacityHours ?? 40,
     location: employee?.location ?? "",
-    timezone: employee?.timezone ?? "Asia/Qatar",
+    timezone: employee?.timezone ?? "Asia/Dubai",
     hireDate: employee?.hireDate ?? "",
     avatarColor: employee?.avatarColor ?? "#6366f1",
     notes: employee?.notes ?? "",
+    nationality: employee?.nationality ?? "",
+    dateOfBirth: employee?.dateOfBirth ?? "",
+    emergencyContactName: employee?.emergencyContactName ?? "",
+    emergencyContactPhone: employee?.emergencyContactPhone ?? "",
     employeeCode: employee?.employeeCode ?? "",
   });
 
@@ -67,6 +71,10 @@ export function EmployeeForm({
         location: form.location || null,
         hireDate: form.hireDate || null,
         notes: form.notes || null,
+        nationality: form.nationality || null,
+        dateOfBirth: form.dateOfBirth || null,
+        emergencyContactName: form.emergencyContactName || null,
+        emergencyContactPhone: form.emergencyContactPhone || null,
         skillIds,
         ...(employee ? { employeeCode: form.employeeCode } : {}),
       };
@@ -115,7 +123,7 @@ export function EmployeeForm({
           <Input type="email" value={form.email} onChange={(event) => set("email", event.target.value)} />
         </Field>
         <Field label="Phone">
-          <Input value={form.phone} onChange={(event) => set("phone", event.target.value)} placeholder="+974 …" />
+          <Input value={form.phone} onChange={(event) => set("phone", event.target.value)} placeholder="+971 …" />
         </Field>
         {employee ? (
           <Field label="Team code" hint="Unique identifier used across schedules.">
@@ -143,6 +151,32 @@ export function EmployeeForm({
           </Select>
         </Field>
       </FormGrid>
+
+      <SectionLabel>Personal details</SectionLabel>
+      <FormGrid>
+        <Field label="Nationality">
+          <Input value={form.nationality} onChange={(event) => set("nationality", event.target.value)} />
+        </Field>
+        <Field label="Date of birth" error={fieldErrors.dateOfBirth}>
+          <Input type="date" value={form.dateOfBirth} onChange={(event) => set("dateOfBirth", event.target.value)} />
+        </Field>
+        <Field label="Emergency contact name">
+          <Input
+            value={form.emergencyContactName}
+            onChange={(event) => set("emergencyContactName", event.target.value)}
+          />
+        </Field>
+        <Field label="Emergency contact phone">
+          <Input
+            value={form.emergencyContactPhone}
+            onChange={(event) => set("emergencyContactPhone", event.target.value)}
+            placeholder="+971 …"
+          />
+        </Field>
+      </FormGrid>
+      <p className="-mt-1 text-[11px] text-slate-500">
+        Emirates ID, visa, passport and licences are added on the profile&apos;s Documents tab after saving.
+      </p>
 
       <SectionLabel>Employment</SectionLabel>
       <FormGrid columns={3}>
@@ -174,7 +208,7 @@ export function EmployeeForm({
           />
         </Field>
         <Field label="Location">
-          <Input value={form.location} onChange={(event) => set("location", event.target.value)} placeholder="Doha, QA" />
+          <Input value={form.location} onChange={(event) => set("location", event.target.value)} placeholder="Dubai, UAE" />
         </Field>
         <Field label="Timezone">
           <Input value={form.timezone} onChange={(event) => set("timezone", event.target.value)} />
@@ -208,7 +242,7 @@ export function EmployeeForm({
       </div>
 
       <FormGrid>
-        <Field label="Notes">
+        <Field label="Remarks">
           <Textarea value={form.notes} onChange={(event) => set("notes", event.target.value)} rows={3} />
         </Field>
         <div className="flex flex-col justify-end">

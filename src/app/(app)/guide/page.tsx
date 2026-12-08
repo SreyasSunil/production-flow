@@ -174,6 +174,11 @@ export default function GuidePage() {
               </div>
             ))}
           </div>
+          <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+            Team members do not sign in. Logins are for the <strong>Super Admin</strong> (access control and
+            settings), <strong>Heads of Department</strong> (crew, projects, allocations and replacements) and{" "}
+            <strong>Higher Authorities</strong> (read-only monitoring).
+          </p>
         </Card>
       </div>
 
@@ -216,7 +221,7 @@ export default function GuidePage() {
           </Link>
           <Link
             href="/calendar"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-medium text-white hover:bg-slate-800"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-medium text-white hover:bg-slate-800 dark:bg-indigo-500 dark:hover:bg-indigo-400"
           >
             Calendar <ArrowRight className="h-3.5 w-3.5" />
           </Link>

@@ -10,8 +10,8 @@ type RequestMeta = { ip?: string | null; userAgent?: string | null };
 
 export const DEFAULT_WORKSPACE_SETTINGS = {
   companyName: "ProductionFlow AV",
-  timezone: "Asia/Qatar",
-  currency: "QAR",
+  timezone: "Asia/Dubai",
+  currency: "AED",
   weekStartsOn: 1,
   workingDays: [1, 2, 3, 4, 5, 6],
   dateFormat: "dd MMM yyyy",

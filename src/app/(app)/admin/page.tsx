@@ -1,5 +1,6 @@
 "use client";
 
+import { FormCardSkeleton, ListSkeleton, SkeletonRegion, TableSkeleton } from "@/components/skeletons";
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -81,10 +82,10 @@ export default function AdminPage() {
       />
 
       {isLoading || !data ? (
-        <div className="flex flex-col gap-3">
-          <div className="pf-pulse h-10 rounded-xl bg-slate-100" />
-          <div className="pf-pulse h-72 rounded-xl bg-slate-100" />
-        </div>
+        <SkeletonRegion label="Loading administration" className="flex flex-col gap-3">
+          <FormCardSkeleton fields={2} />
+          <TableSkeleton rows={5} />
+        </SkeletonRegion>
       ) : isError ? (
         <Card className="p-6 text-sm text-rose-600">
           Failed to load administration data.{" "}
@@ -778,11 +779,9 @@ function AuditTab({ actorOptions }: { actorOptions: AdminUser[] }) {
       </CardHeader>
       <CardContent>
         {isLoading ? (
-          <div className="flex flex-col gap-2">
-            {Array.from({ length: 6 }).map((_, index) => (
-              <div key={index} className="pf-pulse h-12 rounded-lg bg-slate-100" />
-            ))}
-          </div>
+          <SkeletonRegion label="Loading audit log">
+            <ListSkeleton rows={6} />
+          </SkeletonRegion>
         ) : items.length === 0 ? (
           <EmptyState compact icon={<ShieldCheck />} title="No audit entries" />
         ) : (

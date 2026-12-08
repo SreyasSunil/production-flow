@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonRegion, TableSkeleton } from "@/components/skeletons";
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -279,11 +280,9 @@ export default function AssignmentsPage() {
           </button>
         </Card>
       ) : isLoading ? (
-        <div className="flex flex-col gap-2">
-          {Array.from({ length: 8 }).map((_, index) => (
-            <div key={index} className="pf-pulse h-14 rounded-xl bg-slate-100" />
-          ))}
-        </div>
+        <SkeletonRegion label="Loading allocations">
+          <TableSkeleton rows={8} />
+        </SkeletonRegion>
       ) : items.length === 0 ? (
         <Card className="p-4">
           <EmptyState

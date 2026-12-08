@@ -1,11 +1,13 @@
 "use client";
 
+import { DetailSkeleton, SkeletonRegion } from "@/components/skeletons";
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   ArrowLeft,
   CalendarDays,
   CalendarPlus,
@@ -23,8 +25,15 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Avatar, Progress, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/controls";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Avatar, Progress, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/controls";
 import { EmptyState, KeyValue, PageHeader, StatCard } from "@/components/ui/layout-bits";
 import { EmployeeStatusBadge, RoleChip } from "@/components/status";
 import { AssignmentTable } from "@/components/assignments/assignment-table";
@@ -33,6 +42,8 @@ import { EmployeeForm } from "@/components/forms/employee-form";
 import { AssignmentForm } from "@/components/forms/assignment-form";
 import { AvailabilityForm } from "@/components/forms/availability-form";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
+import { DocumentsPanel, documentName } from "@/components/team/documents-panel";
+import { AssetsPanel } from "@/components/team/assets-panel";
 import { useEmployee } from "@/lib/queries";
 import { apiFetch, ApiError, queryKeys } from "@/lib/client";
 import { useSession } from "@/components/shell/session";
@@ -57,8 +68,7 @@ export default function TeamDetailPage() {
   const [deleteAvailability, setDeleteAvailability] = React.useState<AvailabilityRow | null>(null);
 
   const removeAvailability = useMutation({
-    mutationFn: (availabilityId: string) =>
-      apiFetch(`/api/availability/${availabilityId}`, { method: "DELETE" }),
+    mutationFn: (availabilityId: string) => apiFetch(`/api/availability/${availabilityId}`, { method: "DELETE" }),
     onSuccess: () => {
       toast.success("Unavailability removed.");
       queryClient.invalidateQueries({ queryKey: queryKeys.employee(id ?? "") });
@@ -70,15 +80,9 @@ export default function TeamDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-24" />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="h-24" />
-          ))}
-        </div>
-        <Skeleton className="h-72" />
-      </div>
+      <SkeletonRegion label="Loading team member">
+        <DetailSkeleton />
+      </SkeletonRegion>
     );
   }
 
@@ -105,9 +109,9 @@ export default function TeamDetailPage() {
   const active = employee.assignments.filter((assignment) => assignment.status !== "cancelled");
   const today = new Date().toISOString().slice(0, 10);
   const upcoming = active.filter((assignment) => assignment.startDate > today);
-  const current = active.filter(
-    (assignment) => assignment.startDate <= today && assignment.endDate >= today,
-  );
+  const current = active.filter((assignment) => assignment.startDate <= today && assignment.endDate >= today);
+  const attention = employee.documents.filter((doc) => doc.status === "expired" || doc.status === "expiring");
+  const assetsInHand = employee.assets.filter((asset) => !asset.returnedOn).length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -174,7 +178,31 @@ export default function TeamDetailPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {attention.length ? (
+        <button
+          type="button"
+          onClick={() => setTab("documents")}
+          className={cn(
+            "flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-left text-[12px]",
+            attention.some((doc) => doc.status === "expired")
+              ? "border-rose-200 bg-rose-50 text-rose-800"
+              : "border-amber-200 bg-amber-50 text-amber-800",
+          )}
+        >
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            {attention
+              .map((doc) =>
+                doc.status === "expired"
+                  ? `${documentName(doc)} expired`
+                  : `${documentName(doc)} expires in ${doc.daysToExpiry} day${doc.daysToExpiry === 1 ? "" : "s"}`,
+              )
+              .join(" · ")}
+          </span>
+        </button>
+      ) : null}
+
+      <div className="pf-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           label="Current allocations"
           value={current.length}
@@ -214,8 +242,17 @@ export default function TeamDetailPage() {
           <TabsList className="overflow-x-auto">
             <TabsTrigger value="schedule">Schedule</TabsTrigger>
             <TabsTrigger value="availability">Availability</TabsTrigger>
-            <TabsTrigger value="history">History</TabsTrigger>
             <TabsTrigger value="profile">Profile</TabsTrigger>
+            <TabsTrigger value="documents">
+              Documents
+              {attention.length ? (
+                <span className="ml-1 rounded-full bg-amber-500 px-1.5 text-[9px] font-bold text-white">
+                  {attention.length}
+                </span>
+              ) : null}
+            </TabsTrigger>
+            <TabsTrigger value="assets">Assets{assetsInHand ? ` (${assetsInHand})` : ""}</TabsTrigger>
+            <TabsTrigger value="history">History</TabsTrigger>
           </TabsList>
           {can(user, "assignments.create") ? (
             <Button size="sm" onClick={() => setAssignOpen(true)}>
@@ -229,8 +266,8 @@ export default function TeamDetailPage() {
             <CardHeader>
               <CardTitle>Project allocations</CardTitle>
               <CardDescription>
-                {active.length} active allocation{active.length === 1 ? "" : "s"} · conflicts are checked when
-                assigning
+                {active.length} active allocation
+                {active.length === 1 ? "" : "s"} · conflicts are checked when assigning
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -351,6 +388,18 @@ export default function TeamDetailPage() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="documents">
+          <DocumentsPanel
+            employeeId={employee.id}
+            documents={employee.documents}
+            canEdit={can(user, "employees.update")}
+          />
+        </TabsContent>
+
+        <TabsContent value="assets">
+          <AssetsPanel employeeId={employee.id} assets={employee.assets} canEdit={can(user, "employees.update")} />
+        </TabsContent>
+
         <TabsContent value="history">
           <Card>
             <CardHeader>
@@ -367,14 +416,12 @@ export default function TeamDetailPage() {
           <div className="grid gap-4 lg:grid-cols-3">
             <Card className="lg:col-span-2">
               <CardHeader>
-                <CardTitle>Skills &amp; notes</CardTitle>
+                <CardTitle>Skills &amp; remarks</CardTitle>
                 <CardDescription>Capabilities used when matching people to productions</CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
                 <div>
-                  <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Skills
-                  </div>
+                  <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Skills</div>
                   {employee.skills.length ? (
                     <div className="flex flex-wrap gap-1.5">
                       {employee.skills.map((skill) => (
@@ -391,11 +438,9 @@ export default function TeamDetailPage() {
                   )}
                 </div>
                 <div>
-                  <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Notes
-                  </div>
+                  <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Remarks</div>
                   <p className="whitespace-pre-line text-[13px] leading-relaxed text-slate-600">
-                    {employee.notes || "No notes for this team member."}
+                    {employee.notes || "No remarks for this team member."}
                   </p>
                 </div>
                 <div>
@@ -411,23 +456,45 @@ export default function TeamDetailPage() {
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Profile</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col divide-y divide-slate-100">
-                <KeyValue label="Designation">{employee.designationName}</KeyValue>
-                <KeyValue label="Category">{employee.designationCategory}</KeyValue>
-                <KeyValue label="Department">{employee.departmentName}</KeyValue>
-                <KeyValue label="Employment">{EMPLOYMENT_TYPE_LABELS[employee.employmentType] ?? employee.employmentType}</KeyValue>
-                <KeyValue label="Weekly capacity">{employee.weeklyCapacityHours} hours</KeyValue>
-                <KeyValue label="Timezone">{employee.timezone}</KeyValue>
-                <KeyValue label="Hired">{employee.hireDate ? formatDate(employee.hireDate) : "—"}</KeyValue>
-                <KeyValue label="Team code">
-                  <span className="font-mono text-[11px]">{employee.employeeCode}</span>
-                </KeyValue>
-              </CardContent>
-            </Card>
+            <div className="flex flex-col gap-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Personal details</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col divide-y divide-slate-100">
+                  <KeyValue label="Nationality">{employee.nationality || "—"}</KeyValue>
+                  <KeyValue label="Date of birth">
+                    {employee.dateOfBirth ? formatDate(employee.dateOfBirth) : "—"}
+                  </KeyValue>
+                  <KeyValue label="Phone">{employee.phone || "—"}</KeyValue>
+                  <KeyValue label="Emergency contact">
+                    {employee.emergencyContactName || employee.emergencyContactPhone
+                      ? [employee.emergencyContactName, employee.emergencyContactPhone].filter(Boolean).join(" · ")
+                      : "—"}
+                  </KeyValue>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Employment</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col divide-y divide-slate-100">
+                  <KeyValue label="Designation">{employee.designationName}</KeyValue>
+                  <KeyValue label="Category">{employee.designationCategory}</KeyValue>
+                  <KeyValue label="Department">{employee.departmentName}</KeyValue>
+                  <KeyValue label="Employment">
+                    {EMPLOYMENT_TYPE_LABELS[employee.employmentType] ?? employee.employmentType}
+                  </KeyValue>
+                  <KeyValue label="Weekly capacity">{employee.weeklyCapacityHours} hours</KeyValue>
+                  <KeyValue label="Timezone">{employee.timezone}</KeyValue>
+                  <KeyValue label="Hired">{employee.hireDate ? formatDate(employee.hireDate) : "—"}</KeyValue>
+                  <KeyValue label="Team code">
+                    <span className="font-mono text-[11px]">{employee.employeeCode}</span>
+                  </KeyValue>
+                </CardContent>
+              </Card>
+            </div>
           </div>
         </TabsContent>
       </Tabs>
@@ -446,7 +513,9 @@ export default function TeamDetailPage() {
                 setEditOpen(false);
                 toast.success("Team profile updated.");
                 queryClient.invalidateQueries({ queryKey: ["employees"] });
-                queryClient.invalidateQueries({ queryKey: queryKeys.employee(employee.id) });
+                queryClient.invalidateQueries({
+                  queryKey: queryKeys.employee(employee.id),
+                });
               }}
             />
           </DialogBody>
@@ -471,7 +540,9 @@ export default function TeamDetailPage() {
                 queryClient.invalidateQueries({ queryKey: ["assignments"] });
                 queryClient.invalidateQueries({ queryKey: ["calendar"] });
                 queryClient.invalidateQueries({ queryKey: ["history"] });
-                queryClient.invalidateQueries({ queryKey: queryKeys.employee(employee.id) });
+                queryClient.invalidateQueries({
+                  queryKey: queryKeys.employee(employee.id),
+                });
               }}
             />
           </DialogBody>
@@ -495,7 +566,9 @@ export default function TeamDetailPage() {
                   queryClient.invalidateQueries({ queryKey: ["assignments"] });
                   queryClient.invalidateQueries({ queryKey: ["calendar"] });
                   queryClient.invalidateQueries({ queryKey: ["history"] });
-                  queryClient.invalidateQueries({ queryKey: queryKeys.employee(employee.id) });
+                  queryClient.invalidateQueries({
+                    queryKey: queryKeys.employee(employee.id),
+                  });
                 }}
               />
             ) : null}
@@ -518,7 +591,9 @@ export default function TeamDetailPage() {
               onSuccess={() => {
                 setAvailabilityOpen(false);
                 toast.success("Unavailability recorded.");
-                queryClient.invalidateQueries({ queryKey: queryKeys.employee(employee.id) });
+                queryClient.invalidateQueries({
+                  queryKey: queryKeys.employee(employee.id),
+                });
               }}
             />
           </DialogBody>

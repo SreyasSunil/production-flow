@@ -99,13 +99,13 @@ Supporting modules:
 
 **Dialect:** PostgreSQL. **Driver:** embedded PGlite (`./data/productionflow`) by default, `pg` when `DATABASE_URL` is set. Same schema, migration and triggers for both.
 
-- Migration: `drizzle/0000_exotic_deadpool.sql`
+- Migrations: `drizzle/0000_exotic_deadpool.sql`, `drizzle/0001_pm_profile_documents_assets.sql`
 - Runner: `scripts/migrate.ts` (`npm run db:migrate`)
 - Seed: `scripts/seed.ts` (`npm run db:seed`) — empty workspace bootstrap only (roles, four production designations, admin login, defaults; no projects, people or assignments)
 - Reset: `scripts/reset.ts` (`npm run db:reset`, `--no-seed` supported)
 - Setup: `npm run setup` = migrate + seed
 
-### Tables (22)
+### Tables (24)
 
 1. `roles` — RBAC roles (key, name, rank, system flag)
 2. `permissions` — atomic permission catalog
@@ -115,7 +115,7 @@ Supporting modules:
 6. `departments` — operational groups
 7. `designations` — job titles (category, managerial flag)
 8. `skills` — capability catalog
-9. `employees` — team profiles (status, capacity, timezone, colour)
+9. `employees` — team profiles (status, capacity, timezone, colour, nationality, date of birth, emergency contact)
 10. `employee_skills` — team skill with level / experience
 11. `employee_availability` — leave, travel, training, unavailable windows
 12. `clients`
@@ -129,6 +129,8 @@ Supporting modules:
 20. `notifications` — per-user notifications
 21. `settings` — JSONB key/value workspace + user settings
 22. `saved_calendar_views` — personal calendar configurations
+23. `employee_documents` — Emirates ID, visa, passport, labour card, licences and certificates with issue/expiry dates
+24. `employee_assets` — company assets issued to a person (issued/returned dates, condition)
 
 ### Immutability
 
@@ -184,20 +186,17 @@ Calendar loads compute a lightweight overlap map in memory for indicators; write
 
 ## 6. RBAC
 
-Permission catalog: `src/lib/permissions.ts` (7 groups, 25 keys). Roles are stored in the DB and editable at **Administration → Roles & permissions**. The `super_admin` role always receives the full catalog on seed.
+Permission catalog: `src/lib/permissions.ts` (7 groups, 27 keys). Only admins sign in; team members (PMs) have no logins. Roles are stored in the DB and editable at **Administration → Roles & permissions**. `syncRoles()` (`src/server/roles-sync.ts`) runs on every migrate and seed: it keeps the catalog and the three default roles in place, gives Super Admin every permission, and moves users still on a retired role to Higher Authority.
 
 | Role | Scope |
 |---|---|
-| Super Admin | Everything, including users, roles, taxonomy and workspace settings |
-| Management | All projects, scheduling, team, overrides, analytics, exports (no system admin) |
-| Project Manager | Projects they own/staff; create/edit/archive, scheduling, overrides on scoped projects |
-| Production Manager | Staffing and scheduling on scoped projects; **cannot** override conflicts |
-| Production Coordinator | Day-to-day scheduling and availability on scoped projects; **cannot** override conflicts |`r`n| Project Coordinator | Read-only scheduling, team, calendar, history and exports |
+| Super Admin | Everything. The only role with `admin.*` (users, roles & permissions, taxonomy, workspace settings, audit log) |
+| Head of Department (`hod`) | The whole workflow: crew profiles, documents and assets, projects, allocations, replacements, conflict overrides, availability, history, analytics and exports. No access control |
+| Higher Authority | Read-only monitoring: projects, schedule, team, history, analytics and exports. Document numbers are masked |
 
-- Global project visibility: Super Admin and Management only.
-- Other roles see projects they created or are assigned to.
-- Managerial access to a scoped project additionally requires a managerial designation on that project.
-- Production Coordinators can schedule and manage availability. Project Coordinators are read-only by policy (no create/update/delete permissions).
+- All three roles are department-wide (they see every project).
+- `employees.view_sensitive` controls whether Emirates ID / visa / passport numbers are shown in full; without it they appear as `•••• 1234`. Numbers are never written to the audit log.
+- Retired roles (management, project/production manager, production/project coordinator) are removed on migrate. The four job titles still exist as **designations** for team members.
 
 ---
 
@@ -216,11 +215,19 @@ Permission catalog: `src/lib/permissions.ts` (7 groups, 25 keys). Roles are stor
 
 ## 8. UI / Design System
 
-- Dark collapsible sidebar (`#0a0f1d`), light workspace canvas, indigo/violet accents, Linear/Notion/Monday-inspired density.
+- **Themes:** light and dark, with a toggle in the top bar (sun/moon) and a Light / Dark / System switch in the account menu. The choice is saved per browser (`pf_theme`), follows the OS when set to System, and is applied by a head script before first paint, so there is no white flash. Switching animates as a circle reveal from the button where supported.
+- **How dark mode works:** pages use Tailwind's light classes; `src/app/theme-dark.css` re-points those colours under `html.dark` (inverted slate scale, translucent accent tints, lifted accent text, `bg-white` → card). Surfaces that are dark in both themes add `pf-dark-surface`. New code can also use `dark:` classes.
+- **Palette:** unchanged — navy sidebar (`#0a0f1d`), indigo/violet accents. Dark canvas `#0b1220`, cards `#131c2e`, lines `#24324a`.
+- **Glass:** cards, top bar, mobile nav, dialogs, menus and toasts are frosted (`pf-card`, `pf-glass`, `pf-glass-strong`) over a soft ambient gradient. They turn solid when the OS asks for reduced transparency.
+- **Motion:** pages ease in on navigation; stat grids and team cards stagger in; team cards lift on hover; dialogs and menus animate in and out; buttons press down; skeletons shimmer; a thin progress bar runs along the top while a page loads. Everything is switched off under `prefers-reduced-motion`.
+- **Splash:** on the first load of a browser session a schedule board fills with booking bars while the app starts (`Splash` in `src/components/brand.tsx`). It stays at least 0.8 s, fades out once the app is ready, and CSS removes it after 6 s even if scripts fail.
+- **Branding (SR_):** a small "crafted by SR_" credit at the bottom of the sidebar (just the mark when collapsed) opens the About dialog (version, build date, author, stack). The login page and splash carry the same small credit, and the console prints a signature. The version and build date come from `package.json` at build time (`src/lib/app-info.ts`).
+- **Skeleton loaders:** every page shows a placeholder shaped like its real layout (calendar rows with booking bars, project table, team cards, profile, history timeline, analytics charts, settings forms, notifications) from `src/components/skeletons.tsx`. Route `loading.tsx` files and the pages' own data-loading states use the same skeletons, so navigating shows one smooth placeholder. Each is announced to screen readers as loading.
+- **Icons:** the sidebar logo is the favicon (`src/app/icon.svg`) and the phone home-screen icon (`src/app/apple-icon.tsx`); `src/app/manifest.ts` lets phones add the app to the home screen.
+- **Accessibility:** "Skip to content" link, visible keyboard focus, `aria-current` on navigation, labelled icon buttons, `[` collapses the sidebar, slightly darker small grey text in light mode for contrast.
 - Custom primitives: `button`, `card`, `input`, `controls` (Tabs, Switch, Checkbox, Progress, Avatar, Skeleton), `dialog`, `dropdown-menu`, `popover`, `badge`, `layout-bits` (PageHeader, StatCard, EmptyState, TableShell, Th/Td/Tr).
 - Shared domain components: status chips, history timeline, assignment table, replace-team dialog, calendar views, charts, forms, export buttons.
-- Shell: responsive sidebar + mobile bottom nav, global search palette (`⌘K`), notifications, account menu, create menu, recently viewed, keyboard shortcuts.
-- Toasts via Sonner; loading skeletons; permission-aware navigation.
+- Shell: responsive sidebar + mobile bottom nav, global search palette (`⌘K`), notifications, account menu, create menu, keyboard shortcuts.
 
 ---
 
@@ -228,11 +235,11 @@ Permission catalog: `src/lib/permissions.ts` (7 groups, 25 keys). Roles are stor
 
 `scripts/seed.ts` bootstraps an **empty production-team workspace**. It intentionally creates no operational data:
 
-- 6 roles and the full permission catalog
+- 3 login roles (Super Admin, Head of Department, Higher Authority) and the full permission catalog
 - Management and Production departments
 - 4 production designations: Project Manager, Production Manager, Production Coordinator, Project Coordinator
 - 5 generic skills
-- 1 admin login and the default workspace/notification settings
+- 1 admin login and the default workspace/notification settings (timezone Asia/Dubai, currency AED)
 - Startup audit entry and onboarding notification
 
 There are **0 employees, 0 projects, 0 assignments, 0 availability blocks and 0 saved views** after seeding.
@@ -251,16 +258,18 @@ Admin account — password `Production@123`:
 
 ```bash
 npx tsc --noEmit     # clean
-npm test             # 30 tests / 4 files, all passing
+npm test             # 34 tests / 6 files, all passing
 npm run build        # production build succeeds
 ```
 
 Test files (`tests/`):
 
 - `conflicts.test.ts` (8) — clean allocation, double-booking, cancelled rows ignored, leave, inactive team members, outside-window warning, edit exclusion, role mismatch.
-- `authorization.test.ts` (13) — permission catalog integrity, admin isolation, production-coordinator scheduling rights, production-role ranking, project-coordinator read-only, global-role policy, production-manager override policy, project scoping, staffed vs managerial access, unknown project.
+- `authorization.test.ts` (12) — exactly three login roles, full super-admin catalog, `admin.*` kept to Super Admin, HOD runs the whole workflow, Higher Authority read-only with masked document numbers, department-wide roles, unique keys, project scoping, staffed vs managerial access, unknown project.
 - `assignment-history.test.ts` (5) — event per mutation with original values retained, conflict block + authorized override, override permission rejection, DB-level immutability for both history tables.
 - `team-and-analytics.test.ts` (4) — analytics month buckets span the selected window; deactivation refused while upcoming bookings exist and allowed once they are cancelled; inactive people with bookings in range still appear on the calendar.
+- `employee-records.test.ts` (4) — document expiry classification, number masking and audit redaction, department expiry list (active people only, soonest first), asset return auditing and date validation.
+- `roles-sync.test.ts` (1) — users on retired roles move to Higher Authority; re-running is safe.
 
 Tests use an isolated in-memory PGlite DB (`PGLITE_DATA_DIR=memory://`, `AUTH_SECRET` set in `vitest.config.ts`).
 
@@ -268,7 +277,11 @@ Tests use an isolated in-memory PGlite DB (`PGLITE_DATA_DIR=memory://`, `AUTH_SE
 
 Verified with no console errors: login, calendar (Team/Week/Month/Timeline, first-run setup card, filters), projects list/detail, team list/detail, history, quick-start guide, settings, global search, add-team dialog, new-project dialog and new-assignment dialog. The add team → create production → schedule someone flow was completed end-to-end, then the database was reset to an empty workspace.
 
-Verified RBAC end-to-end as Project Coordinator: Administration nav hidden, `/admin` shows access-required state, `GET /api/admin` returns `403`.
+Verified RBAC end-to-end as a non-admin role: Administration nav hidden, `/admin` shows access-required state, `GET /api/admin` returns `403`.
+
+Verified documents and assets end-to-end (1.1.0): an Emirates ID expiring in 43 days shows the status chip, profile banner, tab badge and the Team page renewal card; issuing an asset and marking it returned moves it to Returned.
+
+Verified the 1.2.0 UI in light and dark mode on desktop and at 375 px: splash, theme toggle (top bar and account menu), About dialog with version and build date, console signature, glass cards and menus, no horizontal overflow, no console errors.
 
 Verified conflict enforcement end-to-end: `POST /api/assignments` for an already-booked team member returns `409` with human-readable overlap details.
 
@@ -298,10 +311,43 @@ Session cookie: `pf_session` (httpOnly, sameSite=lax, secure in production, 30-d
 - **Date helpers** in `src/lib/dates.ts`; never `new Date("YYYY-MM-DD")` in local time.
 - **Cancel, don't delete** assignments so references and history survive.
 - **Update this document** whenever schema, architecture, status or verification changes.
+- **Version every change:** bump `package.json` (and the lock file, e.g. `npm version 1.3.0 --no-git-tag-version`) — minor for features, patch for fixes — and start the change-log entry with the version.
 
 ---
 
 ## 13. Build Notes & Change Log
+
+Entries from 1.1.0 onward start with the app version (see Conventions).
+
+### 1.3.0 — 2026-12-08 — Skeleton loaders, favicon, load-time check
+- Page-shaped skeleton loaders for calendar, projects, team, team member, project, history, analytics, overview, settings, admin and notifications, plus matching route `loading.tsx` files (`src/components/skeletons.tsx`). Spinner/"Loading…" placeholders removed; a broken `pf-spin` reference on Analytics fixed.
+- The page-enter animation now ends with no transform, so fixed elements inside pages (such as the top progress bar) position against the window.
+- Favicon, phone home-screen icon and web manifest using the app logo.
+- Splash minimum shortened from 1.1 s to 0.8 s (pages are ready long before that).
+- Measured on a production build (local): server response 26–77 ms; first paint ~100–180 ms; full content including data 160–250 ms on a cold load; in-app navigation shows the skeleton within ~30 ms and real content within 65–150 ms; layout shift ≤ 0.007; no long tasks (>50 ms) on any page; API calls 12–91 ms. A theme switch costs ~25–60 ms of style work once per click. Numbers will be higher over a mobile network and with a hosted database.
+
+### 1.2.0 — 2026-12-08 — Dark mode, glass UI, motion, splash and branding
+- Light and dark themes with a top-bar toggle and a Light / Dark / System switch in the account menu; no flash on load (`src/components/theme.tsx`, `src/app/theme-dark.css`).
+- Glass surfaces over a soft ambient background; dialogs, menus and popovers now animate in and out (their open animations previously never ran because the classes weren't Tailwind utilities).
+- Page transitions, staggered stat grids and team cards, hover lift, button press feedback, shimmering skeletons and a top progress bar while pages load. All respect reduced motion.
+- Animated startup splash: a schedule board filling with bookings, shown once per browser session.
+- SR_ branding: "crafted by SR_" credit in the sidebar opening an About dialog (version, build date, author, stack), a small credit on the login page and splash, and a console signature. Version and build date are injected from `package.json` in `next.config.ts`.
+- Accessibility: skip link, focus outlines, `aria-current`, labelled icon buttons, `[` to collapse the sidebar, better small-text contrast in light mode. The sidebar no longer shows a scrollbar on short screens (it fades instead).
+- Versioning rule adopted: 1.0.0 → 1.2.0 (1.1.0 covers roles, PM profiles and performance).
+
+### 1.1.0 — 2026-12-08 — Login roles, PM profiles, documents and assets
+- Login roles reduced to Super Admin (access control), Head of Department (runs crew, projects, allocations, replacements and reporting) and Higher Authority (read-only monitoring). Migrate retires the old roles and moves their users to Higher Authority (`src/server/roles-sync.ts`).
+- Team profiles gain nationality, date of birth and emergency contact; Notes is now **Remarks**.
+- New **Documents** tab: Emirates ID, visa, passport, labour card, driving licence and certificates with issue/expiry dates. Anything expired or expiring within 60 days shows a banner on the profile, a badge on the tab and a department-wide **Documents needing renewal** card on the Team page (`GET /api/documents/expiring`).
+- New **Assets** tab: company items issued to a person, with Mark returned and a list of returned items.
+- New permission `employees.view_sensitive` (document numbers in full). Defaults changed to Asia/Dubai and AED.
+- Migration `0001_pm_profile_documents_assets.sql` adds `employee_documents`, `employee_assets` and the new employee columns.
+
+### 1.1.0 — 2026-12-08 — Performance
+- Measured: in production every page (HTML + data) loads in ~80–150 ms with ~200 KB gzipped JS; warm API calls take 12–27 ms. The slowness seen locally was development mode (per-route compile on first visit, 3.7 MB unminified JS).
+- Recharts now loads on demand via `src/components/charts-lazy.tsx` (`next/dynamic`, `ssr: false`): Analytics 303 → 159 kB and Overview 302 → 158 kB first-load JS.
+- Added `src/app/(app)/loading.tsx`: an instant skeleton on navigation, which also lets Next prefetch the shell for sidebar links.
+- `npm run dev` now uses Turbopack (`next dev --turbopack`); per-page first compile dropped from ~3–5 s to ~1.2 s. `npm run dev:webpack` keeps the old dev server.
 
 ### 2026-12-08 — Review fixes
 - Login page no longer pre-fills or prints the default admin credentials; Sign in stays disabled until the form has hydrated (an early click used to fall through to a native GET submit).

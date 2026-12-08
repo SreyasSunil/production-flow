@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/controls";
 import { Tooltip } from "@/components/ui/popover";
 import { BrandMark } from "@/components/auth/login-form";
+import { CraftedBy } from "@/components/brand";
 import {
   ALL_NAV_ITEMS,
   NAV_SECTIONS,
@@ -44,7 +45,7 @@ export function Sidebar({
     <>
       {mobileOpen ? (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-[1px] lg:hidden"
+          className="pf-fade-in fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-sm lg:hidden"
           onClick={onCloseMobile}
           aria-hidden
         />
@@ -52,14 +53,14 @@ export function Sidebar({
 
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex h-screen flex-col bg-[#0a0f1d] text-slate-300 transition-[width,transform] duration-200 ease-out lg:sticky lg:top-0 lg:z-30 lg:translate-x-0",
+          "pf-dark-surface fixed inset-y-0 left-0 z-50 flex h-screen flex-col border-r border-white/[0.04] bg-[#0a0f1d] text-slate-300 transition-[width,transform] duration-300 ease-[cubic-bezier(0.2,0.8,0.2,1)] lg:sticky lg:top-0 lg:z-30 lg:translate-x-0",
           collapsed ? "w-[72px]" : "w-[248px]",
           mobileOpen ? "translate-x-0" : "-translate-x-full",
         )}
       >
         <div className={cn("flex h-14 items-center border-b border-white/[0.06] px-3", collapsed ? "justify-center" : "justify-between")}>
-          <Link href="/calendar" className="flex items-center gap-2.5 overflow-hidden" onClick={onCloseMobile}>
-            <BrandMark className="h-8 w-8 shrink-0" />
+          <Link href="/calendar" className="group/brand flex items-center gap-2.5 overflow-hidden" onClick={onCloseMobile}>
+            <BrandMark className="h-8 w-8 shrink-0 transition-transform duration-300 group-hover/brand:rotate-[-6deg] group-hover/brand:scale-105" />
             {!collapsed ? (
               <div className="min-w-0">
                 <div className="truncate text-[13px] font-semibold tracking-tight text-white">ProductionFlow</div>
@@ -71,12 +72,13 @@ export function Sidebar({
             type="button"
             onClick={onCloseMobile}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white lg:hidden"
+            aria-label="Close navigation"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <nav className="pf-sidebar-scroll flex-1 overflow-y-auto px-2.5 py-4">
+        <nav aria-label="Main" className="pf-sidebar-scroll flex-1 overflow-y-auto px-2.5 py-4">
           <div className="flex flex-col gap-5">
             {sections.map((section) => (
               <div key={section.label}>
@@ -95,8 +97,10 @@ export function Sidebar({
                         key={item.href}
                         href={item.href}
                         onClick={onCloseMobile}
+                        aria-current={active ? "page" : undefined}
+                        aria-label={collapsed ? item.label : undefined}
                         className={cn(
-                          "group relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-colors",
+                          "group relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-all duration-200",
                           collapsed && "justify-center px-0",
                           active
                             ? "bg-white/[0.08] text-white"
@@ -104,11 +108,11 @@ export function Sidebar({
                         )}
                       >
                         {active ? (
-                          <span className="absolute left-0 top-1/2 h-5 w-[2px] -translate-y-1/2 rounded-full bg-gradient-to-b from-indigo-400 to-violet-500" />
+                          <span className="pf-fade-in absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-gradient-to-b from-indigo-400 to-violet-500 shadow-[0_0_10px_rgba(129,140,248,0.7)]" />
                         ) : null}
                         <item.icon
                           className={cn(
-                            "h-[18px] w-[18px] shrink-0 transition-colors",
+                            "h-[18px] w-[18px] shrink-0 transition-all duration-200 group-hover:scale-110",
                             active ? "text-indigo-300" : "text-slate-500 group-hover:text-slate-300",
                           )}
                         />
@@ -169,9 +173,13 @@ export function Sidebar({
                 collapsed && "w-full",
               )}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand sidebar  [" : "Collapse sidebar  ["}
             >
               {collapsed ? <ChevronsRight className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}
             </button>
+          </div>
+          <div className="mt-1.5 border-t border-white/[0.04] pt-1.5">
+            <CraftedBy collapsed={collapsed} />
           </div>
         </div>
       </aside>

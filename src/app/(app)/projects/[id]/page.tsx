@@ -1,5 +1,6 @@
 "use client";
 
+import { DetailSkeleton, SkeletonRegion } from "@/components/skeletons";
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -27,7 +28,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Avatar, Progress, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/controls";
+import { Avatar, Progress, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/controls";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -104,15 +105,9 @@ export default function ProjectDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-16" />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="h-24" />
-          ))}
-        </div>
-        <Skeleton className="h-72" />
-      </div>
+      <SkeletonRegion label="Loading project">
+        <DetailSkeleton avatar={false} />
+      </SkeletonRegion>
     );
   }
 
@@ -256,7 +251,7 @@ export default function ProjectDetailPage() {
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="pf-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           label="Team assigned"
           value={`${project.assignmentCount}${project.requiredHeadcount ? ` / ${project.requiredHeadcount}` : ""}`}

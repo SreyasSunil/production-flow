@@ -1,5 +1,6 @@
 "use client";
 
+import { FormCardSkeleton, PersonCardGridSkeleton, SkeletonRegion } from "@/components/skeletons";
 import * as React from "react";
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -28,6 +29,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import { EmptyState, PageHeader, Spinner, Td, Th, TableShell, Tr } from "@/components/ui/layout-bits";
 import { EmployeeStatusBadge, RoleChip } from "@/components/status";
 import { EmployeeForm } from "@/components/forms/employee-form";
+import { ExpiringDocumentsCard } from "@/components/team/expiring-documents-card";
 import { useEmployee, useEmployees, useLookups } from "@/lib/queries";
 import { ApiError } from "@/lib/client";
 import { useSession } from "@/components/shell/session";
@@ -85,6 +87,8 @@ export default function TeamPage() {
           ) : null
         }
       />
+
+      <ExpiringDocumentsCard />
 
       <Card className="p-3">
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
@@ -166,11 +170,9 @@ export default function TeamPage() {
           </button>
         </Card>
       ) : isLoading ? (
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 9 }).map((_, index) => (
-            <div key={index} className="pf-pulse h-24 rounded-xl bg-slate-100" />
-          ))}
-        </div>
+        <SkeletonRegion label="Loading team">
+          <PersonCardGridSkeleton />
+        </SkeletonRegion>
       ) : items.length === 0 ? (
         <Card className="p-4">
           <EmptyState
@@ -191,9 +193,9 @@ export default function TeamPage() {
           />
         </Card>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="pf-stagger grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((employee) => (
-            <Card key={employee.id} className="group p-3.5 transition-shadow hover:shadow-md">
+            <Card key={employee.id} className="pf-lift group p-3.5">
               <div className="flex items-start gap-3">
                 <Avatar name={employee.name} color={employee.avatarColor} size="lg" />
                 <div className="min-w-0 flex-1">
@@ -357,7 +359,12 @@ function EmployeeEditLoader({
 }) {
   const { data, isLoading, isError } = useEmployee(id);
 
-  if (isLoading) return <div className="pf-pulse h-64 rounded-xl bg-slate-100" />;
+  if (isLoading)
+    return (
+      <SkeletonRegion label="Loading profile">
+        <FormCardSkeleton fields={6} className="border-0 p-0 shadow-none" />
+      </SkeletonRegion>
+    );
   if (isError || !data) return <p className="text-xs text-rose-600">Unable to load this team profile.</p>;
   return <EmployeeForm employee={data} onCancel={onCancel} onSuccess={onSuccess} />;
 }

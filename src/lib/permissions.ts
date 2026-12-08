@@ -36,6 +36,12 @@ export const PERMISSIONS: PermissionDefinition[] = [
   { key: "employees.create", name: "Add team members", group: "People" },
   { key: "employees.update", name: "Edit team members", group: "People" },
   { key: "employees.delete", name: "Deactivate team members", group: "People" },
+  {
+    key: "employees.view_sensitive",
+    name: "View ID, visa and passport numbers",
+    group: "People",
+    description: "Without it, document numbers are masked; expiry dates stay visible.",
+  },
   { key: "availability.view", name: "View availability", group: "People" },
   { key: "availability.manage", name: "Manage availability & leave", group: "People" },
 
@@ -57,15 +63,38 @@ export const PERMISSIONS: PermissionDefinition[] = [
 export const ALL_PERMISSION_KEYS = PERMISSIONS.map((p) => p.key);
 
 export const ROLE_KEYS = {
+  /** Full control, and the only role that manages access (users, roles, settings). */
   SUPER_ADMIN: "super_admin",
-  MANAGEMENT: "management",
-  PROJECT_MANAGER: "project_manager",
-  PRODUCTION_MANAGER: "production_manager",
-  PRODUCTION_COORDINATOR: "production_coordinator",
-  PROJECT_COORDINATOR: "project_coordinator",
+  /** Head of Department: runs crew, projects, allocations and reporting. No access control. */
+  HOD: "hod",
+  /** Higher authorities: read-only monitoring of schedules, workload and reports. */
+  HIGHER_AUTHORITY: "higher_authority",
 } as const;
 
 export type RoleKey = (typeof ROLE_KEYS)[keyof typeof ROLE_KEYS];
+
+/** Roles from earlier versions. `syncRoles` moves their users to Higher Authority and removes them. */
+export const LEGACY_ROLE_KEYS = [
+  "management",
+  "project_manager",
+  "production_manager",
+  "production_coordinator",
+  "project_coordinator",
+] as const;
+
+const WORKFLOW_PERMISSIONS = PERMISSIONS.map((p) => p.key).filter((key) => !key.startsWith("admin."));
+
+const VIEW_PERMISSIONS = [
+  "projects.view",
+  "assignments.view",
+  "employees.view",
+  "availability.view",
+  "calendar.view",
+  "history.view",
+  "history.view_all",
+  "analytics.view",
+  "exports.run",
+];
 
 export const DEFAULT_ROLES: Array<{
   key: RoleKey;
@@ -77,121 +106,24 @@ export const DEFAULT_ROLES: Array<{
   {
     key: "super_admin",
     name: "Super Admin",
-    description: "Full system control, including users, roles and workspace settings.",
+    description: "Full control of the app, including users, roles and workspace settings.",
     rank: 1,
     permissions: ALL_PERMISSION_KEYS,
   },
   {
-    key: "management",
-    name: "Management",
-    description: "All projects, scheduling, resources, analytics and reports.",
+    key: "hod",
+    name: "Head of Department",
+    description:
+      "Creates and manages crew, projects, allocations and replacements, and monitors utilisation. No access control.",
     rank: 10,
-    permissions: [
-      "projects.view",
-      "projects.create",
-      "projects.update",
-      "projects.delete",
-      "projects.archive",
-      "assignments.view",
-      "assignments.create",
-      "assignments.update",
-      "assignments.delete",
-      "assignments.override_conflicts",
-      "employees.view",
-      "employees.create",
-      "employees.update",
-      "employees.delete",
-      "availability.view",
-      "availability.manage",
-      "calendar.view",
-      "calendar.manage",
-      "history.view",
-      "history.view_all",
-      "analytics.view",
-      "exports.run",
-    ],
+    permissions: WORKFLOW_PERMISSIONS,
   },
   {
-    key: "project_manager",
-    name: "Project Manager",
-    description: "Manages the projects they own or are staffed on.",
+    key: "higher_authority",
+    name: "Higher Authority",
+    description: "Read-only monitoring of schedules, workload, history and reports.",
     rank: 20,
-    permissions: [
-      "projects.view",
-      "projects.create",
-      "projects.update",
-      "projects.archive",
-      "assignments.view",
-      "assignments.create",
-      "assignments.update",
-      "assignments.delete",
-      "assignments.override_conflicts",
-      "employees.view",
-      "availability.view",
-      "availability.manage",
-      "calendar.view",
-      "calendar.manage",
-      "history.view",
-      "analytics.view",
-      "exports.run",
-    ],
-  },
-  {
-    key: "production_manager",
-    name: "Production Manager",
-    description: "Runs production staffing and scheduling on assigned projects.",
-    rank: 30,
-    permissions: [
-      "projects.view",
-      "assignments.view",
-      "assignments.create",
-      "assignments.update",
-      "assignments.delete",
-      "employees.view",
-      "availability.view",
-      "availability.manage",
-      "calendar.view",
-      "calendar.manage",
-      "history.view",
-      "analytics.view",
-      "exports.run",
-    ],
-  },
-  {
-    key: "production_coordinator",
-    name: "Production Coordinator",
-    description: "Coordinates production schedules and team availability on assigned projects.",
-    rank: 40,
-    permissions: [
-      "projects.view",
-      "assignments.view",
-      "assignments.create",
-      "assignments.update",
-      "assignments.delete",
-      "employees.view",
-      "availability.view",
-      "availability.manage",
-      "calendar.view",
-      "calendar.manage",
-      "history.view",
-      "exports.run",
-    ],
-  },
-  {
-    key: "project_coordinator",
-    name: "Project Coordinator",
-    description: "Coordinates assigned projects with read access to schedules and history.",
-    rank: 50,
-    permissions: [
-      "projects.view",
-      "assignments.view",
-      "employees.view",
-      "availability.view",
-      "calendar.view",
-      "history.view",
-      "analytics.view",
-      "exports.run",
-    ],
+    permissions: VIEW_PERMISSIONS,
   },
 ];
 
@@ -203,6 +135,7 @@ export function hasAnyPermission(permissions: readonly string[], keys: readonly 
   return keys.some((key) => permissions.includes(key));
 }
 
+/** Every login role oversees the whole department, so all of them see every project. */
 export function isGlobalRole(roleKey: string) {
-  return roleKey === ROLE_KEYS.SUPER_ADMIN || roleKey === ROLE_KEYS.MANAGEMENT;
+  return (Object.values(ROLE_KEYS) as string[]).includes(roleKey);
 }

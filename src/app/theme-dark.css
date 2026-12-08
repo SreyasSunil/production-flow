@@ -1,0 +1,154 @@
+/*
+ * Dark theme. The UI is written with Tailwind's light colour classes (bg-white,
+ * text-slate-700, bg-amber-50 ...). Instead of adding a dark: class to every element,
+ * this file re-points those colours when <html class="dark"> is set:
+ *   - the slate scale is inverted (50 = darkest surface, 900 = brightest text);
+ *   - pale tints (50/100/200) of every accent become translucent glows on the card colour;
+ *   - dark accent text (600-900) is lifted so it stays readable;
+ *   - bg-white and its variants become the card colour.
+ * Surfaces that are dark in both themes (sidebar, login panel) add .pf-dark-surface,
+ * which restores the original slate scale.
+ * Generated once; edit by hand from here on.
+ */
+
+.dark {
+  color-scheme: dark;
+  --pf-card: #131c2e;
+  --color-canvas: #0b1220;
+  --color-surface: #131c2e;
+  --color-ink: #e2e8f0;
+  --color-muted: #94a3b8;
+  --color-line: #24324a;
+  --color-brand-soft: color-mix(in oklab, #6366f1 18%, #131c2e);
+  --color-slate-50: #172135;
+  --color-slate-100: #1b263b;
+  --color-slate-200: #24324a;
+  --color-slate-300: #33435f;
+  --color-slate-400: #7d8ba5;
+  --color-slate-500: #94a3b8;
+  --color-slate-600: #aeb9cb;
+  --color-slate-700: #c5cfdd;
+  --color-slate-800: #dbe3ee;
+  --color-slate-900: #eef2f8;
+  --color-indigo-50: color-mix(in oklab, #6366f1 13%, var(--pf-card));
+  --color-indigo-100: color-mix(in oklab, #6366f1 20%, var(--pf-card));
+  --color-indigo-200: color-mix(in oklab, #6366f1 32%, var(--pf-card));
+  --color-violet-50: color-mix(in oklab, #8b5cf6 13%, var(--pf-card));
+  --color-violet-100: color-mix(in oklab, #8b5cf6 20%, var(--pf-card));
+  --color-violet-200: color-mix(in oklab, #8b5cf6 32%, var(--pf-card));
+  --color-purple-50: color-mix(in oklab, #a855f7 13%, var(--pf-card));
+  --color-purple-100: color-mix(in oklab, #a855f7 20%, var(--pf-card));
+  --color-purple-200: color-mix(in oklab, #a855f7 32%, var(--pf-card));
+  --color-sky-50: color-mix(in oklab, #0ea5e9 13%, var(--pf-card));
+  --color-sky-100: color-mix(in oklab, #0ea5e9 20%, var(--pf-card));
+  --color-sky-200: color-mix(in oklab, #0ea5e9 32%, var(--pf-card));
+  --color-blue-50: color-mix(in oklab, #3b82f6 13%, var(--pf-card));
+  --color-blue-100: color-mix(in oklab, #3b82f6 20%, var(--pf-card));
+  --color-blue-200: color-mix(in oklab, #3b82f6 32%, var(--pf-card));
+  --color-cyan-50: color-mix(in oklab, #06b6d4 13%, var(--pf-card));
+  --color-cyan-100: color-mix(in oklab, #06b6d4 20%, var(--pf-card));
+  --color-cyan-200: color-mix(in oklab, #06b6d4 32%, var(--pf-card));
+  --color-teal-50: color-mix(in oklab, #14b8a6 13%, var(--pf-card));
+  --color-teal-100: color-mix(in oklab, #14b8a6 20%, var(--pf-card));
+  --color-teal-200: color-mix(in oklab, #14b8a6 32%, var(--pf-card));
+  --color-emerald-50: color-mix(in oklab, #10b981 13%, var(--pf-card));
+  --color-emerald-100: color-mix(in oklab, #10b981 20%, var(--pf-card));
+  --color-emerald-200: color-mix(in oklab, #10b981 32%, var(--pf-card));
+  --color-green-50: color-mix(in oklab, #22c55e 13%, var(--pf-card));
+  --color-green-100: color-mix(in oklab, #22c55e 20%, var(--pf-card));
+  --color-green-200: color-mix(in oklab, #22c55e 32%, var(--pf-card));
+  --color-lime-50: color-mix(in oklab, #84cc16 13%, var(--pf-card));
+  --color-lime-100: color-mix(in oklab, #84cc16 20%, var(--pf-card));
+  --color-lime-200: color-mix(in oklab, #84cc16 32%, var(--pf-card));
+  --color-amber-50: color-mix(in oklab, #f59e0b 13%, var(--pf-card));
+  --color-amber-100: color-mix(in oklab, #f59e0b 20%, var(--pf-card));
+  --color-amber-200: color-mix(in oklab, #f59e0b 32%, var(--pf-card));
+  --color-yellow-50: color-mix(in oklab, #eab308 13%, var(--pf-card));
+  --color-yellow-100: color-mix(in oklab, #eab308 20%, var(--pf-card));
+  --color-yellow-200: color-mix(in oklab, #eab308 32%, var(--pf-card));
+  --color-orange-50: color-mix(in oklab, #f97316 13%, var(--pf-card));
+  --color-orange-100: color-mix(in oklab, #f97316 20%, var(--pf-card));
+  --color-orange-200: color-mix(in oklab, #f97316 32%, var(--pf-card));
+  --color-rose-50: color-mix(in oklab, #f43f5e 13%, var(--pf-card));
+  --color-rose-100: color-mix(in oklab, #f43f5e 20%, var(--pf-card));
+  --color-rose-200: color-mix(in oklab, #f43f5e 32%, var(--pf-card));
+  --color-red-50: color-mix(in oklab, #ef4444 13%, var(--pf-card));
+  --color-red-100: color-mix(in oklab, #ef4444 20%, var(--pf-card));
+  --color-red-200: color-mix(in oklab, #ef4444 32%, var(--pf-card));
+  --color-pink-50: color-mix(in oklab, #ec4899 13%, var(--pf-card));
+  --color-pink-100: color-mix(in oklab, #ec4899 20%, var(--pf-card));
+  --color-pink-200: color-mix(in oklab, #ec4899 32%, var(--pf-card));
+  --color-fuchsia-50: color-mix(in oklab, #d946ef 13%, var(--pf-card));
+  --color-fuchsia-100: color-mix(in oklab, #d946ef 20%, var(--pf-card));
+  --color-fuchsia-200: color-mix(in oklab, #d946ef 32%, var(--pf-card));
+  --color-zinc-50: color-mix(in oklab, #71717a 13%, var(--pf-card));
+  --color-zinc-100: color-mix(in oklab, #71717a 20%, var(--pf-card));
+  --color-zinc-200: color-mix(in oklab, #71717a 32%, var(--pf-card));
+}
+
+.dark .pf-dark-surface {
+  --color-slate-50: oklch(98.4% 0.003 247.858);
+  --color-slate-100: oklch(96.8% 0.007 247.896);
+  --color-slate-200: oklch(92.9% 0.013 255.508);
+  --color-slate-300: oklch(86.9% 0.022 252.894);
+  --color-slate-400: oklch(70.4% 0.04 256.788);
+  --color-slate-500: oklch(55.4% 0.046 257.417);
+  --color-slate-600: oklch(44.6% 0.043 257.281);
+  --color-slate-700: oklch(37.2% 0.044 257.287);
+  --color-slate-800: oklch(27.9% 0.041 260.031);
+  --color-slate-900: oklch(20.8% 0.042 265.755);
+}
+
+/* Lift dark accent text. */
+.dark .text-indigo-600 { color: #818cf8; }
+.dark .text-indigo-700, .dark .text-indigo-800, .dark .text-indigo-900, .dark .hover\:text-indigo-700:hover { color: #a5b4fc; }
+.dark .text-violet-600 { color: #a78bfa; }
+.dark .text-violet-700, .dark .text-violet-800, .dark .text-violet-900, .dark .hover\:text-violet-700:hover { color: #c4b5fd; }
+.dark .text-purple-600 { color: #c084fc; }
+.dark .text-purple-700, .dark .text-purple-800, .dark .text-purple-900, .dark .hover\:text-purple-700:hover { color: #d8b4fe; }
+.dark .text-sky-600 { color: #38bdf8; }
+.dark .text-sky-700, .dark .text-sky-800, .dark .text-sky-900, .dark .hover\:text-sky-700:hover { color: #7dd3fc; }
+.dark .text-blue-600 { color: #60a5fa; }
+.dark .text-blue-700, .dark .text-blue-800, .dark .text-blue-900, .dark .hover\:text-blue-700:hover { color: #93c5fd; }
+.dark .text-cyan-600 { color: #22d3ee; }
+.dark .text-cyan-700, .dark .text-cyan-800, .dark .text-cyan-900, .dark .hover\:text-cyan-700:hover { color: #67e8f9; }
+.dark .text-teal-600 { color: #2dd4bf; }
+.dark .text-teal-700, .dark .text-teal-800, .dark .text-teal-900, .dark .hover\:text-teal-700:hover { color: #5eead4; }
+.dark .text-emerald-600 { color: #34d399; }
+.dark .text-emerald-700, .dark .text-emerald-800, .dark .text-emerald-900, .dark .hover\:text-emerald-700:hover { color: #6ee7b7; }
+.dark .text-green-600 { color: #4ade80; }
+.dark .text-green-700, .dark .text-green-800, .dark .text-green-900, .dark .hover\:text-green-700:hover { color: #86efac; }
+.dark .text-lime-600 { color: #a3e635; }
+.dark .text-lime-700, .dark .text-lime-800, .dark .text-lime-900, .dark .hover\:text-lime-700:hover { color: #bef264; }
+.dark .text-amber-600 { color: #fbbf24; }
+.dark .text-amber-700, .dark .text-amber-800, .dark .text-amber-900, .dark .hover\:text-amber-700:hover { color: #fcd34d; }
+.dark .text-yellow-600 { color: #facc15; }
+.dark .text-yellow-700, .dark .text-yellow-800, .dark .text-yellow-900, .dark .hover\:text-yellow-700:hover { color: #fde047; }
+.dark .text-orange-600 { color: #fb923c; }
+.dark .text-orange-700, .dark .text-orange-800, .dark .text-orange-900, .dark .hover\:text-orange-700:hover { color: #fdba74; }
+.dark .text-rose-600 { color: #fb7185; }
+.dark .text-rose-700, .dark .text-rose-800, .dark .text-rose-900, .dark .hover\:text-rose-700:hover { color: #fda4af; }
+.dark .text-red-600 { color: #f87171; }
+.dark .text-red-700, .dark .text-red-800, .dark .text-red-900, .dark .hover\:text-red-700:hover { color: #fca5a5; }
+.dark .text-pink-600 { color: #f472b6; }
+.dark .text-pink-700, .dark .text-pink-800, .dark .text-pink-900, .dark .hover\:text-pink-700:hover { color: #f9a8d4; }
+.dark .text-fuchsia-600 { color: #e879f9; }
+.dark .text-fuchsia-700, .dark .text-fuchsia-800, .dark .text-fuchsia-900, .dark .hover\:text-fuchsia-700:hover { color: #f0abfc; }
+.dark .text-zinc-600 { color: #a1a1aa; }
+.dark .text-zinc-700, .dark .text-zinc-800, .dark .text-zinc-900, .dark .hover\:text-zinc-700:hover { color: #d4d4d8; }
+
+/* White surfaces become the card colour (translucent white overlays on dark panels stay white). */
+.dark .bg-white,
+.dark .hover\:bg-white:hover { background-color: var(--pf-card); }
+.dark .bg-white\/95 { background-color: color-mix(in oklab, var(--pf-card) 95%, transparent); }
+.dark .bg-white\/80 { background-color: color-mix(in oklab, var(--pf-card) 80%, transparent); }
+.dark .bg-white\/70 { background-color: color-mix(in oklab, var(--pf-card) 70%, transparent); }
+.dark .via-white { --tw-gradient-via: var(--pf-card); }
+.dark .to-white { --tw-gradient-to: var(--pf-card); }
+.dark .ring-white { --tw-ring-color: var(--pf-card); }
+
+/* Charts (Recharts draws grid and axis colours as SVG attributes; CSS wins over those). */
+.dark .recharts-cartesian-grid line { stroke: #22304a; }
+.dark .recharts-cartesian-axis-tick-value,
+.dark .recharts-text { fill: #8a98b0; }
+.dark .recharts-pie-sector path { stroke: var(--pf-card); }
