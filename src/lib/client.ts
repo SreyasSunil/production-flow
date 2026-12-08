@@ -33,7 +33,7 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
 
   if (!response.ok) {
     let payload: {
-      error?: { message?: string; code?: string; details?: Array<{ path?: string; message: string }> };
+      error?: { message?: string; code?: string; details?: unknown };
     } = {};
     try {
       payload = await response.json();
@@ -44,7 +44,8 @@ export async function apiFetch<T>(path: string, options: FetchOptions = {}): Pro
       payload.error?.message ?? `Request failed (${response.status})`,
       response.status,
       payload.error?.code ?? "error",
-      payload.error?.details,
+      // Only field-level validation details are a list; conflict payloads are objects.
+      Array.isArray(payload.error?.details) ? (payload.error.details as Array<{ path?: string; message: string }>) : undefined,
     );
   }
 

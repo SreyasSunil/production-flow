@@ -269,16 +269,19 @@ export async function getOverview(db: AppDatabase, user: AuthUser): Promise<Over
         gte(projects.startDate, addDaysOnly(today, -180)),
         lte(projects.startDate, addDaysOnly(today, 180)),
         sql`${projects.archivedAt} is null`,
+        ...(scope ? [scope] : []),
       ),
     );
   const assignmentVolumeRows = await db
     .select({ startDate: projectAssignments.startDate })
     .from(projectAssignments)
+    .innerJoin(projects, eq(projects.id, projectAssignments.projectId))
     .where(
       and(
         gte(projectAssignments.startDate, addDaysOnly(today, -180)),
         lte(projectAssignments.startDate, addDaysOnly(today, 180)),
         ne(projectAssignments.status, "cancelled"),
+        ...(scope ? [scope] : []),
       ),
     );
 
@@ -442,48 +445,44 @@ export async function getAnalytics(
   const statusMap = new Map<string, number>();
   for (const row of projectRows) statusMap.set(row.status, (statusMap.get(row.status) ?? 0) + 1);
 
+  // One bucket per calendar month inside the selected window (capped to the last 24).
+  const activeMonths = monthsInRange(from, to).slice(-24);
+  const firstMonthStart = `${activeMonths[0]}-01`;
+  const monthScope = (extra: SQL[]) => and(...extra, sql`${projects.archivedAt} is null`, ...(scope ? [scope] : []));
+
   const monthlyRows = await db
-    .select({
-      month: sql<string>`to_char(${projects.startDate}, 'YYYY-MM')`,
-      total: count(),
-    })
+    .select({ month: sql<string>`to_char(${projects.startDate}, 'YYYY-MM')`, total: count() })
+    .from(projects)
+    .where(monthScope([gte(projects.startDate, firstMonthStart), lte(projects.startDate, to)]))
+    .groupBy(sql`to_char(${projects.startDate}, 'YYYY-MM')`);
+  const monthlyCompletedRows = await db
+    .select({ month: sql<string>`to_char(${projects.endDate}, 'YYYY-MM')`, total: count() })
     .from(projects)
     .where(
-      and(
-        gte(projects.startDate, addDaysOnly(from, -330)),
-        lte(projects.startDate, to),
-        sql`${projects.archivedAt} is null`,
-      ),
+      monthScope([eq(projects.status, "completed"), gte(projects.endDate, firstMonthStart), lte(projects.endDate, to)]),
     )
-    .groupBy(sql`to_char(${projects.startDate}, 'YYYY-MM')`);
+    .groupBy(sql`to_char(${projects.endDate}, 'YYYY-MM')`);
   const monthlyAssignmentRows = await db
-    .select({
-      month: sql<string>`to_char(${projectAssignments.startDate}, 'YYYY-MM')`,
-      total: count(),
-    })
+    .select({ month: sql<string>`to_char(${projectAssignments.startDate}, 'YYYY-MM')`, total: count() })
     .from(projectAssignments)
+    .innerJoin(projects, eq(projects.id, projectAssignments.projectId))
     .where(
-      and(
+      monthScope([
         ne(projectAssignments.status, "cancelled"),
-        gte(projectAssignments.startDate, addDaysOnly(from, -330)),
+        gte(projectAssignments.startDate, firstMonthStart),
         lte(projectAssignments.startDate, to),
-      ),
+      ]),
     )
     .groupBy(sql`to_char(${projectAssignments.startDate}, 'YYYY-MM')`);
 
-  const activeMonths: string[] = [];
-  const startMonth = new Date(`${from.slice(0, 7)}-01T12:00:00`);
-  for (let offset = -11; offset <= 0; offset += 1) {
-    const target = new Date(startMonth.getFullYear(), startMonth.getMonth() + offset, 1, 12);
-    activeMonths.push(`${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}`);
-  }
   const projectMonthMap = new Map(monthlyRows.map((row) => [row.month, Number(row.total)]));
+  const completedMonthMap = new Map(monthlyCompletedRows.map((row) => [row.month, Number(row.total)]));
   const assignmentMonthMap = new Map(monthlyAssignmentRows.map((row) => [row.month, Number(row.total)]));
   const monthlyVolume = activeMonths.map((month) => ({
     month,
     projects: projectMonthMap.get(month) ?? 0,
     assignments: assignmentMonthMap.get(month) ?? 0,
-    completed: 0,
+    completed: completedMonthMap.get(month) ?? 0,
   }));
 
   const designationMap = new Map<string, { name: string; color: string; count: number; people: Set<string> }>();
@@ -620,4 +619,22 @@ export async function getAnalytics(
       assignmentDays: Number(row.assignmentDays ?? 0),
     })),
   };
+}
+
+/** Every `YYYY-MM` from the month of `from` through the month of `to`, inclusive. */
+export function monthsInRange(from: string, to: string): string[] {
+  let year = Number(from.slice(0, 4));
+  let month = Number(from.slice(5, 7));
+  const endYear = Number(to.slice(0, 4));
+  const endMonth = Number(to.slice(5, 7));
+  const months: string[] = [];
+  while (year < endYear || (year === endYear && month <= endMonth)) {
+    months.push(`${year}-${String(month).padStart(2, "0")}`);
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return months.length ? months : [from.slice(0, 7)];
 }

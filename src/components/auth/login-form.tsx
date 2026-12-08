@@ -10,11 +10,15 @@ import { cn } from "@/lib/utils";
 
 export function LoginForm() {
   const router = useRouter();
-  const [email, setEmail] = React.useState("admin@productionflow.io");
-  const [password, setPassword] = React.useState("Production@123");
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  // The form only works once React has hydrated; until then keep Sign in disabled
+  // so an early click doesn't fall through to a native GET submit.
+  const [ready, setReady] = React.useState(false);
+  React.useEffect(() => setReady(true), []);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -66,10 +70,7 @@ export function LoginForm() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="password">Password</Label>
-            <span className="text-[11px] text-slate-400">Default: Production@123</span>
-          </div>
+          <Label htmlFor="password">Password</Label>
           <div className="relative">
             <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
@@ -99,17 +100,12 @@ export function LoginForm() {
           </div>
         ) : null}
 
-        <Button type="submit" size="lg" disabled={pending} className="mt-1 w-full">
+        <Button type="submit" size="lg" disabled={pending || !ready} className="mt-1 w-full">
           {pending ? "Signing in…" : "Sign in"}
           {!pending ? <ArrowRight className="h-4 w-4" /> : null}
         </Button>
       </form>
 
-      <p className="mt-8 text-[11px] leading-relaxed text-slate-400">
-        Default admin account: <span className="font-medium text-slate-500">admin@productionflow.io</span> /{" "}
-        <span className="font-medium text-slate-500">Production@123</span>. Change it in Settings after your first
-        sign-in.
-      </p>
     </div>
   );
 }

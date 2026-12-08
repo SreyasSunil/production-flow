@@ -61,6 +61,9 @@
   "overrides": {
     "@tailwindcss/node": {
       "magic-string": "0.30.21"
+    },
+    "next": {
+      "postcss": "8.5.34"
     }
   }
 }
