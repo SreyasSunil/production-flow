@@ -434,6 +434,7 @@ export type AdminData = {
     employeeId: string | null;
     employeeName: string | null;
     isActive: boolean;
+    mustChangePassword: boolean;
     lastLoginAt: string | null;
     createdAt: string;
   }>;

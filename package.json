@@ -1,8 +1,8 @@
 {
-  "name": "productionflow",
-  "version": "1.3.0",
+  "name": "crewflow",
+  "version": "2.0.0",
   "private": true,
-  "description": "ProductionFlow — production team scheduling calendar",
+  "description": "CrewFlow — crew scheduling and management",
   "scripts": {
     "dev": "next dev --turbopack -p 3000",
     "build": "next build",

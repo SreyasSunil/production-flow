@@ -65,7 +65,7 @@ export default function AnalyticsPage() {
       <PageHeader
         eyebrow="Insights"
         title="Analytics"
-        description="Utilisation, assignment volume and staffing trends across the production slate."
+        description="Utilisation, assignment volume and staffing trends across all projects."
         actions={
           <>
             <Button variant="outline" size="sm" onClick={() => window.print()}>
@@ -140,7 +140,7 @@ export default function AnalyticsPage() {
             <StatCard
               label="Projects in window"
               value={kpis.projects}
-              hint={`${kpis.avgStaffPerProject} people per production`}
+              hint={`${kpis.avgStaffPerProject} people per project`}
               icon={<ClipboardCheck />}
               accent="indigo"
             />
@@ -170,8 +170,8 @@ export default function AnalyticsPage() {
           <div className="grid gap-4 xl:grid-cols-3">
             <Card className="xl:col-span-2">
               <CardHeader>
-                <CardTitle>Production volume</CardTitle>
-                <CardDescription>Projects started, assignments booked and productions completed</CardDescription>
+                <CardTitle>Project volume</CardTitle>
+                <CardDescription>Projects started, assignments booked and projects completed</CardDescription>
               </CardHeader>
               <CardContent>
                 <CompletedVolumeChart data={data.monthlyVolume} height={260} />
@@ -180,13 +180,13 @@ export default function AnalyticsPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Status mix</CardTitle>
-                <CardDescription>Productions in the selected window</CardDescription>
+                <CardDescription>Projects in the selected window</CardDescription>
               </CardHeader>
               <CardContent>
                 {data.statusBreakdown.length ? (
                   <StatusDonut data={data.statusBreakdown} height={190} />
                 ) : (
-                  <EmptyState compact title="No productions in range" icon={<CalendarRange />} />
+                  <EmptyState compact title="No projects in range" icon={<CalendarRange />} />
                 )}
               </CardContent>
             </Card>
@@ -318,12 +318,12 @@ export default function AnalyticsPage() {
             <div className="flex flex-col gap-4">
               <Card>
                 <CardHeader>
-                  <CardTitle>Top productions</CardTitle>
+                  <CardTitle>Top projects</CardTitle>
                   <CardDescription>By assignment days in the window</CardDescription>
                 </CardHeader>
                 <CardContent>
                   {data.topProjects.length === 0 ? (
-                    <EmptyState compact title="No production activity" icon={<ClipboardCheck />} />
+                    <EmptyState compact title="No project activity" icon={<ClipboardCheck />} />
                   ) : (
                     <div className="flex flex-col divide-y divide-slate-100">
                       {data.topProjects.slice(0, 6).map((project) => (
@@ -362,7 +362,7 @@ export default function AnalyticsPage() {
                     </span>
                     <p className="text-[12px] text-slate-500">
                       {kpis.openPositions
-                        ? "Staffing requirements are still open on active productions."
+                        ? "Staffing requirements are still open on active projects."
                         : "Every staffing requirement is currently filled."}
                     </p>
                   </div>
@@ -370,7 +370,7 @@ export default function AnalyticsPage() {
                     href="/projects"
                     className="mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
                   >
-                    Review productions <ArrowUpRight className="h-3 w-3" />
+                    Review projects <ArrowUpRight className="h-3 w-3" />
                   </Link>
                 </CardContent>
               </Card>

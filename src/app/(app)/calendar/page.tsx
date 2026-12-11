@@ -245,7 +245,7 @@ export default function CalendarPage() {
         result.push({
           message: conflict.message,
           employeeName: assignment?.employeeName ?? "Team member",
-          projectName: assignment?.projectName ?? conflict.projectName ?? "Production",
+          projectName: assignment?.projectName ?? conflict.projectName ?? "Project",
         });
       }
     }
@@ -262,8 +262,8 @@ export default function CalendarPage() {
     <div className="flex flex-col gap-3">
       <PageHeader
         eyebrow="Team schedule"
-        title="Production Calendar"
-        description="Your production managers, coordinators and project leads in one view. Drag a bar to move or resize it — every change is recorded."
+        title="Crew Calendar"
+        description="Your whole crew in one view: who is on which project, day by day. Drag a bar to move or resize it — every change is recorded."
         actions={
           <>
             <Link
@@ -295,7 +295,7 @@ export default function CalendarPage() {
                 <BookOpen className="h-3.5 w-3.5" /> Get set up in 3 steps
               </div>
               <p className="mt-1 text-sm text-slate-600">
-                The workspace is empty on purpose. Add your team, create a production, then place people on the
+                The workspace is empty on purpose. Add your crew, create a project, then place people on the
                 calendar.
               </p>
             </div>
@@ -308,14 +308,14 @@ export default function CalendarPage() {
               index={1}
               done={teamCount > 0}
               title="Add your team"
-              description="Project managers, production managers and coordinators."
+              description="Everyone you schedule, from managers to technicians."
               href="/team?new=1"
               action={teamCount > 0 ? "View team" : "Add team member"}
             />
             <SetupStep
               index={2}
               done={activeProjectCount > 0}
-              title="Create a production"
+              title="Create a project"
               description="Give it a name, dates and a status."
               href="/projects?new=1"
               action={activeProjectCount > 0 ? "View projects" : "New project"}
@@ -334,7 +334,7 @@ export default function CalendarPage() {
 
       {stats ? (
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-5">
-          <MiniStat label="Productions" value={stats.activeProjects} accent="indigo" />
+          <MiniStat label="Projects" value={stats.activeProjects} accent="indigo" />
           <MiniStat label="Assignments" value={stats.assignments} accent="sky" />
           <MiniStat label="Team booked" value={stats.peopleBooked} accent="emerald" />
           <MiniStat
@@ -564,7 +564,7 @@ export default function CalendarPage() {
               data={data}
               canDrag={canDrag}
               onMove={(assignment, start, end) =>
-                moveAssignment(assignment, start, end, "Rescheduled from the production calendar.")
+                moveAssignment(assignment, start, end, "Rescheduled from the crew calendar.")
               }
               onSelectDay={(day) => {
                 setAnchor(day);
@@ -578,7 +578,7 @@ export default function CalendarPage() {
               data={data}
               canDrag={canDrag}
               onMove={(assignment, start, end) =>
-                moveAssignment(assignment, start, end, "Rescheduled from the production calendar.")
+                moveAssignment(assignment, start, end, "Rescheduled from the crew calendar.")
               }
             />
           ) : null}

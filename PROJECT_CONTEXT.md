@@ -1,14 +1,16 @@
-# ProductionFlow — Technical Context & Project Overview
+# CrewFlow — Technical Context & Project Overview
 
 > Living document. Update this file after every material change. It is the single source of truth for architecture, data model, implementation status, verification results and build notes.
 
-**Last updated:** 2026-12-08 (bug fixes from full review and end-to-end test)
+**Last updated:** 2026-12-11 (2.0.0 — CrewFlow rename, environments, password controls)
 
 ---
 
 ## 1. Project Overview
 
-**ProductionFlow** is a scheduling calendar for production teams: Project Manager, Production Manager, Production Coordinator and Project Coordinator.
+**CrewFlow** (formerly ProductionFlow) is a crew scheduling and management app. It started as a scheduling calendar for production teams (Project Manager, Production Manager, Production Coordinator, Project Coordinator) and is growing into org-wide crew scheduling.
+
+**Roadmap:** **M1 (2.0.0, done)** rename, Local/Demo/Live environments, first-run setup, admin password reset, My profile. **M2** branches, departments, crew records with passport/visa *dates* and a OneDrive link (no files or numbers stored), admin-defined visa rules with expiry alerts, multi-company. **M3** customisable legends (base, per-job, country day counters) and a crew status board. **M4** demo data and spreadsheet import.
 
 **Core mission (priority order):**
 
@@ -57,9 +59,11 @@ It is deliberately **not** a generic project-management tool. Projects are timel
 | `/team` | Production team directory with designation/status filters |
 | `/team/[id]` | Team profile: Schedule, Availability, History, Profile |
 | `/history` | Immutable change-event timeline with filters and pagination |
-| `/settings` | Profile, password, notifications, workspace defaults, shortcuts |
+| `/profile` | My profile: name and email, change password, sign out other devices, my access |
+| `/settings` | Notifications, workspace defaults, shortcuts |
 | `/guide` | In-app quick start: add team, create production, schedule people |
-| `/login` | Session login |
+| `/login` | Session login (redirects to `/setup` on an empty workspace) |
+| `/setup` | First-run setup: creates the organisation and the first Super Admin; closed once any user exists |
 
 The primary navigation is deliberately small: **Calendar**, **Projects**, **Team**, **History**, **Quick start** and **Settings**. Overview, assignments, analytics and administration remain available by URL and from the account menu for admins, but are not part of the day-to-day production-team flow.
 
@@ -67,14 +71,14 @@ All authenticated pages are client components inside the app shell. The server l
 
 ### API routes (`src/app/api`)
 
-- **Auth:** `auth/login`, `auth/logout`, `auth/me`, `auth/password`
+- **Auth:** `auth/login`, `auth/logout`, `auth/me`, `auth/password`, `auth/sessions` (DELETE: sign out other devices), `auth/setup` (GET needed / POST first-run setup)
 - **Projects:** CRUD, `archive`, `restore`, `duplicate`, `milestones`, milestone CRUD
 - **Assignments:** list/create, `[id]` get/update/cancel, `[id]/replace`, `bulk`, `conflicts`
 - **People:** employees CRUD, availability CRUD
 - **Calendar:** range query, saved views CRUD
 - **History:** list, filter options
 - **Insights:** overview, analytics
-- **Admin:** users, role permissions, departments, designations, skills, workspace settings, audit log
+- **Admin:** users, `users/[id]/password` (reset), role permissions, departments, designations, skills, workspace settings, audit log
 - **Utility:** `lookups`, `search`, `notifications`, `notifications/read`, `settings`
 - **Export:** CSV projects / assignments / calendar (`from`/`to`) and `.ics` calendar export
 - **Health:** `/api/health`
@@ -97,9 +101,9 @@ Supporting modules:
 
 ## 4. Database
 
-**Dialect:** PostgreSQL. **Driver:** embedded PGlite (`./data/productionflow`) by default, `pg` when `DATABASE_URL` is set. Same schema, migration and triggers for both.
+**Dialect:** PostgreSQL. **Driver:** embedded PGlite (`./data/crewflow`) by default, `pg` when `DATABASE_URL` is set. Same schema, migration and triggers for both.
 
-- Migrations: `drizzle/0000_exotic_deadpool.sql`, `drizzle/0001_pm_profile_documents_assets.sql`
+- Migrations: `drizzle/0000_exotic_deadpool.sql`, `drizzle/0001_pm_profile_documents_assets.sql`, `drizzle/0002_user_password_controls.sql`
 - Runner: `scripts/migrate.ts` (`npm run db:migrate`)
 - Seed: `scripts/seed.ts` (`npm run db:seed`) — empty workspace bootstrap only (roles, four production designations, admin login, defaults; no projects, people or assignments)
 - Reset: `scripts/reset.ts` (`npm run db:reset`, `--no-seed` supported)
@@ -110,7 +114,7 @@ Supporting modules:
 1. `roles` — RBAC roles (key, name, rank, system flag)
 2. `permissions` — atomic permission catalog
 3. `role_permissions` — role ↔ permission
-4. `users` — login accounts, optional team link
+4. `users` — login accounts, optional team link; `must_change_password` (temporary password set by an admin or seed) and `password_changed_at`
 5. `sessions` — hashed session tokens, expiry, IP/UA
 6. `departments` — operational groups
 7. `designations` — job titles (category, managerial flag)
@@ -244,11 +248,12 @@ Permission catalog: `src/lib/permissions.ts` (7 groups, 27 keys). Only admins si
 
 There are **0 employees, 0 projects, 0 assignments, 0 availability blocks and 0 saved views** after seeding.
 
-Admin account — password `Production@123`:
+The first admin is never a hard-coded account:
 
-| Email | Role |
-|---|---|
-| `admin@productionflow.io` | Super Admin |
+- **Seed:** set `SEED_ADMIN_EMAIL` (default `admin@example.com`), `SEED_ADMIN_PASSWORD` and `SEED_COMPANY_NAME` (default `CrewFlow Demo`). Without `SEED_ADMIN_PASSWORD` the seed generates a random password and prints it once in the terminal. The account must choose its own password at first sign-in.
+- **No seed (Live):** the first visit to an empty workspace opens `/setup`, where the first person creates the organisation and becomes Super Admin. Setup closes for good once any user exists.
+
+`scripts/seed.ts` and `scripts/reset.ts` refuse to run when `APP_ENV=live` (`scripts/env-guard.ts`).
 
 `npm run db:reset` truncates every application table and restores this same empty workspace. Use it whenever you want to start over with real data.
 
@@ -258,7 +263,7 @@ Admin account — password `Production@123`:
 
 ```bash
 npx tsc --noEmit     # clean
-npm test             # 34 tests / 6 files, all passing
+npm test             # 48 tests / 8 files, all passing
 npm run build        # production build succeeds
 ```
 
@@ -270,6 +275,8 @@ Test files (`tests/`):
 - `team-and-analytics.test.ts` (4) — analytics month buckets span the selected window; deactivation refused while upcoming bookings exist and allowed once they are cancelled; inactive people with bookings in range still appear on the calendar.
 - `employee-records.test.ts` (4) — document expiry classification, number masking and audit redaction, department expiry list (active people only, soonest first), asset return auditing and date validation.
 - `roles-sync.test.ts` (1) — users on retired roles move to Higher Authority; re-running is safe.
+- `passwords-and-setup.test.ts` (9) — change own password (wrong current, reuse, other sessions revoked), admin reset (temporary flag, sessions revoked, no self-reset, password never in audit), new users must change password, first-run setup once only, environment parsing and Live config checks.
+- `env-guards.test.ts` (5) — seed/reset refuse on Live; Live refuses to start without a hosted database or with a placeholder secret; no built-in session secret on Live.
 
 Tests use an isolated in-memory PGlite DB (`PGLITE_DATA_DIR=memory://`, `AUTH_SECRET` set in `vitest.config.ts`).
 
@@ -283,6 +290,8 @@ Verified documents and assets end-to-end (1.1.0): an Emirates ID expiring in 43 
 
 Verified the 1.2.0 UI in light and dark mode on desktop and at 375 px: splash, theme toggle (top bar and account menu), About dialog with version and build date, console signature, glass cards and menus, no horizontal overflow, no console errors.
 
+Verified 2.0.0 on a production build with an empty throwaway database: `/setup` creates the first admin and then returns `409` / redirects; Local badge; security headers present and `X-Powered-By` removed; admin creates a user with a generated temporary password, resets it, and the user is blocked (`403 password_change_required`) until they choose a new one; My profile rejects a wrong current password; sign out other devices; phone layout with no horizontal overflow.
+
 Verified conflict enforcement end-to-end: `POST /api/assignments` for an already-booked team member returns `409` with human-readable overlap details.
 
 ---
@@ -291,10 +300,12 @@ Verified conflict enforcement end-to-end: `POST /api/assignments` for an already
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `AUTH_SECRET` | Secret used in session-token hashing | dev fallback — set in production |
-| `DATABASE_URL` | PostgreSQL connection string; empty = embedded PGlite | empty |
-| `PGLITE_DATA_DIR` | Embedded DB directory, or `memory://` for tests | `./data/productionflow` |
+| `APP_ENV` | `local`, `demo` or `live`. Shows the environment badge; `live` enforces the checks below and blocks seed/reset | `local` |
+| `AUTH_SECRET` | Secret used in session-token hashing. Required on Live: 32+ characters, not a placeholder | dev fallback (Local/Demo only) |
+| `DATABASE_URL` | PostgreSQL connection string; empty = embedded PGlite. Required on Demo and Live | empty |
+| `PGLITE_DATA_DIR` | Embedded DB directory, or `memory://` for tests | `./data/crewflow` |
 | `DATABASE_POOL_MAX` | `pg` pool size | `10` |
+| `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` / `SEED_COMPANY_NAME` | First admin and company created by `npm run db:seed` | `admin@example.com` / random, printed once / `CrewFlow Demo` |
 
 Session cookie: `pf_session` (httpOnly, sameSite=lax, secure in production, 30-day TTL).
 
@@ -318,6 +329,20 @@ Session cookie: `pf_session` (httpOnly, sameSite=lax, secure in production, 30-d
 ## 13. Build Notes & Change Log
 
 Entries from 1.1.0 onward start with the app version (see Conventions).
+
+### 2.0.0 — 2026-12-11 — CrewFlow: rename, environments and password controls (M1)
+- Renamed ProductionFlow to **CrewFlow** everywhere (app name, manifest, exports, ICS ids, package name); no company branding in the product. Existing local databases keep working: set `PGLITE_DATA_DIR` to the old directory.
+- Page titles, empty states, the onboarding notification and permission labels now use crew and project wording ("Crew Calendar", "Crew", "New project") instead of "Production Calendar" / "Production team" / "production". Real job titles (Production Manager, Production Coordinator) and the "In Production" status are unchanged.
+- **Environments:** `APP_ENV` = local / demo / live (`src/lib/env.ts`). Local and Demo show a badge in the top bar, login and setup pages, and Demo prefixes the tab title. Live refuses to start without `DATABASE_URL` and a real `AUTH_SECRET` (`src/server/config.ts`), and seed/reset refuse to run (`scripts/env-guard.ts`). See `ENVIRONMENTS.md`.
+- **Security headers:** X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, HSTS; `X-Powered-By` removed.
+- **First-run setup** (`/setup`): an empty workspace asks the first person for the organisation name and their own admin login. Serialised with an advisory lock and closed once any user exists.
+- **Seed** no longer contains a fixed admin password: `SEED_ADMIN_*` variables or a random password printed once.
+- **Admin password reset** (Administration → Users → key icon): generated temporary password, copy button, "ask them to choose their own" and "sign them out everywhere" options. Admins can't reset their own (they use My profile). New users get a temporary password by default and see a "Temporary password" tag.
+- **Forced password change:** users with a temporary password see only a "Choose a new password" screen; every other API call returns `403 password_change_required`.
+- **My profile** (`/profile`, account menu → "My profile & password"): details, change password (signs out other devices), sign out of other devices, and your role. Settings now holds only preferences and workspace defaults.
+- Password rules: 10+ characters with a letter and a number, shown as a live checklist. The old `changePassword` service, which didn't sign out other sessions, was replaced.
+- Migration `0002_user_password_controls.sql` adds `users.must_change_password` and `users.password_changed_at`.
+- Tests: 48 across 8 files (new `passwords-and-setup.test.ts` and `env-guards.test.ts`).
 
 ### 1.3.0 — 2026-12-08 — Skeleton loaders, favicon, load-time check
 - Page-shaped skeleton loaders for calendar, projects, team, team member, project, history, analytics, overview, settings, admin and notifications, plus matching route `loading.tsx` files (`src/components/skeletons.tsx`). Spinner/"Loading…" placeholders removed; a broken `pf-spin` reference on Analytics fixed.
@@ -391,5 +416,5 @@ Entries from 1.1.0 onward start with the app version (see Conventions).
 - **PGlite is single-process.** Don't run `scripts/seed.ts`/`reset.ts` while the dev server is running against the same directory; stop the server first or use `DATABASE_URL` for Postgres.
 - **No realtime collaboration.** TanStack Query refetches; multi-user edits rely on `version` optimistic checks.
 - **Notifications are in-app only** (no email/SMS transport configured).
-- **PGlite is dev/demo only.** Use managed PostgreSQL for production and run `npm run db:migrate` during release.
+- **PGlite is local only.** Demo and Live require managed PostgreSQL (`DATABASE_URL`); run `npm run db:migrate` during release.
 - Possible next work: email digests, calendar two-way sync, editable project staffing templates, richer audit diff viewer, e2e Playwright coverage.

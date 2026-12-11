@@ -212,6 +212,9 @@ export const users = pgTable(
       .references(() => roles.id, { onDelete: "restrict" }),
     employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
     isActive: boolean("is_active").notNull().default(true),
+    // Set when an admin issues a temporary password; the user must pick their own before continuing.
+    mustChangePassword: boolean("must_change_password").notNull().default(false),
+    passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

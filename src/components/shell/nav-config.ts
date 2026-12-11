@@ -6,6 +6,8 @@ import {
   History,
   Settings,
   BookOpen,
+  ShieldCheck,
+  UserRound,
 } from "lucide-react";
 
 export type SessionUser = {
@@ -46,21 +48,21 @@ export const NAV_SECTIONS: NavSection[] = [
         label: "Calendar",
         icon: CalendarRange,
         permission: "calendar.view",
-        description: "See who is on which production, day by day.",
+        description: "See who is on which project, day by day.",
       },
       {
         href: "/projects",
         label: "Projects",
         icon: FolderKanban,
         permission: "projects.view",
-        description: "Productions, dates and their allocated team.",
+        description: "Projects, dates and their allocated crew.",
       },
       {
         href: "/team",
         label: "Team",
         icon: Users,
         permission: "employees.view",
-        description: "Managers, production managers and coordinators.",
+        description: "Everyone you schedule, from managers to technicians.",
       },
     ],
   },
@@ -83,19 +85,36 @@ export const NAV_SECTIONS: NavSection[] = [
         href: "/guide",
         label: "Quick start",
         icon: BookOpen,
-        description: "How to add your team, create a production and schedule people.",
+        description: "How to add your team, create a project and schedule people.",
       },
       {
         href: "/settings",
         label: "Settings",
         icon: Settings,
-        description: "Your profile, password and notifications.",
+        description: "Notifications, workspace defaults and shortcuts.",
       },
     ],
   },
 ];
 
 export const ALL_NAV_ITEMS = NAV_SECTIONS.flatMap((section) => section.items);
+
+/** Pages reached from the account menu rather than the sidebar; listed so the top bar can title them. */
+export const ACCOUNT_NAV_ITEMS: NavItem[] = [
+  {
+    href: "/profile",
+    label: "My profile",
+    icon: UserRound,
+    description: "Your details, password and signed-in devices.",
+  },
+  {
+    href: "/admin",
+    label: "Administration",
+    icon: ShieldCheck,
+    anyPermission: ["admin.users", "admin.roles", "admin.taxonomy"],
+    description: "People, roles and permissions.",
+  },
+];
 
 export function canSeeNav(user: SessionUser, item: NavItem) {
   if (item.anyPermission) return item.anyPermission.some((key) => user.permissions.includes(key));

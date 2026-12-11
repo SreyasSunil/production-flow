@@ -1,15 +1,14 @@
 import { eq } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
 import type { AuthUser } from "@/lib/auth";
-import { sessions, settings, users } from "@/server/db/schema";
+import { settings, users } from "@/server/db/schema";
 import { ConflictError, ValidationError } from "@/lib/errors";
-import { hashPassword, verifyPassword } from "@/lib/password";
 import { writeAudit } from "@/server/events";
 
 type RequestMeta = { ip?: string | null; userAgent?: string | null };
 
 export const DEFAULT_WORKSPACE_SETTINGS = {
-  companyName: "ProductionFlow AV",
+  companyName: "Your company",
   timezone: "Asia/Dubai",
   currency: "AED",
   weekStartsOn: 1,
@@ -63,42 +62,6 @@ export async function updateProfile(
     summary: "Updated own profile.",
     before: { name: actor.name, email: actor.email },
     after: input,
-    ...meta,
-  });
-  return { ok: true };
-}
-
-export async function changePassword(
-  db: AppDatabase,
-  actor: AuthUser,
-  input: { currentPassword: string; newPassword: string; currentTokenHash?: string | null },
-  meta: RequestMeta = {},
-) {
-  const [row] = await db
-    .select({ id: users.id, passwordHash: users.passwordHash })
-    .from(users)
-    .where(eq(users.id, actor.id))
-    .limit(1);
-  if (!row) throw new ValidationError("Account not found.");
-  if (!verifyPassword(input.currentPassword, row.passwordHash)) {
-    throw new ValidationError("Your current password is incorrect.");
-  }
-  await db
-    .update(users)
-    .set({ passwordHash: hashPassword(input.newPassword), updatedAt: new Date() })
-    .where(eq(users.id, actor.id));
-
-  // Invalidate every other session for this user; keep the active one.
-  if (input.currentTokenHash) {
-    await db.delete(sessions).where(eq(sessions.userId, actor.id));
-  }
-
-  await writeAudit(db, {
-    actorId: actor.id,
-    action: "password.changed",
-    entityType: "user",
-    entityId: actor.id,
-    summary: "Changed account password.",
     ...meta,
   });
   return { ok: true };

@@ -23,7 +23,7 @@ export async function projectsExport(db: AppDatabase, user: AuthUser): Promise<E
     listProjects(db, user, { archived: "all", page, pageSize: 100, sort: "startDate", dir: "asc" }),
   );
   return {
-    filename: `productionflow-projects-${new Date().toISOString().slice(0, 10)}.csv`,
+    filename: `crewflow-projects-${new Date().toISOString().slice(0, 10)}.csv`,
     rows: [
       [
         "Code",
@@ -62,7 +62,7 @@ export async function projectsExport(db: AppDatabase, user: AuthUser): Promise<E
 export async function assignmentsExport(db: AppDatabase, user: AuthUser): Promise<ExportTable> {
   const items = await fetchAll((page) => listAssignments(db, user, { page, pageSize: 100 }));
   return {
-    filename: `productionflow-assignments-${new Date().toISOString().slice(0, 10)}.csv`,
+    filename: `crewflow-assignments-${new Date().toISOString().slice(0, 10)}.csv`,
     rows: [
       [
         "Project code",
@@ -113,10 +113,10 @@ export async function calendarExport(
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//ProductionFlow//Production Calendar//EN",
+    "PRODID:-//CrewFlow//Crew Calendar//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    "X-WR-CALNAME:ProductionFlow Productions",
+    "X-WR-CALNAME:CrewFlow Jobs",
   ];
 
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -124,7 +124,7 @@ export async function calendarExport(
   for (const project of calendar.projects) {
     lines.push(
       "BEGIN:VEVENT",
-      `UID:${project.id}@productionflow`,
+      `UID:${project.id}@crewflow`,
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${icsDate(project.startDate)}`,
       `DTEND;VALUE=DATE:${icsDate(project.endDate, true)}`,
@@ -140,7 +140,7 @@ export async function calendarExport(
   for (const assignment of calendar.assignments) {
     lines.push(
       "BEGIN:VEVENT",
-      `UID:${assignment.id}@productionflow`,
+      `UID:${assignment.id}@crewflow`,
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${icsDate(assignment.startDate)}`,
       `DTEND;VALUE=DATE:${icsDate(assignment.endDate, true)}`,
@@ -154,7 +154,7 @@ export async function calendarExport(
 
   lines.push("END:VCALENDAR");
   return {
-    filename: `productionflow-calendar-${range.from}-to-${range.to}.ics`,
+    filename: `crewflow-calendar-${range.from}-to-${range.to}.ics`,
     body: lines.join("\r\n"),
   };
 }

@@ -19,15 +19,15 @@ export const metadata = { title: "Quick start" };
 
 const STEPS = [
   {
-    title: "Add your production team",
-    body: "Create a profile for each project manager, production manager and coordinator. Pick their designation so the calendar groups them correctly.",
+    title: "Add your crew",
+    body: "Create a profile for each crew member. Pick their department and designation so the calendar groups them correctly.",
     href: "/team?new=1",
     action: "Add team member",
     icon: Users,
     accent: "bg-emerald-50 text-emerald-700 ring-emerald-100",
   },
   {
-    title: "Create a production",
+    title: "Create a project",
     body: "Give the project a name, dates and a status. That is all you need before scheduling people on it.",
     href: "/projects?new=1",
     action: "New project",
@@ -36,7 +36,7 @@ const STEPS = [
   },
   {
     title: "Schedule someone",
-    body: "Choose a person, a production and the dates they are needed. ProductionFlow checks availability before saving.",
+    body: "Choose a person, a project and the dates they are needed. CrewFlow checks availability before saving.",
     href: "/calendar?new=1",
     action: "Schedule someone",
     icon: CalendarDays,
@@ -96,7 +96,7 @@ export default function GuidePage() {
       <PageHeader
         eyebrow="Getting started"
         title="Quick start"
-        description="A production-team calendar with no clutter. Three short steps get you from an empty workspace to a live schedule."
+        description="A crew calendar with no clutter. Three short steps get you from an empty workspace to a live schedule."
         actions={
           <Link
             href="/calendar"
@@ -161,7 +161,7 @@ export default function GuidePage() {
         <Card className="p-4">
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-slate-400" />
-            <h2 className="text-sm font-semibold text-slate-900">Your production roles</h2>
+            <h2 className="text-sm font-semibold text-slate-900">Starting designations</h2>
           </div>
           <p className="mt-1 text-[11px] text-slate-500">
             Four designations are ready to use. They are ordered by responsibility.

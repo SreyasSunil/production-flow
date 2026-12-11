@@ -9,10 +9,27 @@ const { version } = JSON.parse(readFileSync(join(process.cwd(), "package.json"),
   version: string;
 };
 
+// Browser-side hardening for every page. (A Content-Security-Policy comes later: the theme
+// script and Next's inline bootstrap need nonces first.)
+const SECURITY_HEADERS = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+  // Browsers ignore HSTS over plain http, so this is harmless locally and protective when hosted.
+  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+];
+
 const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_APP_VERSION: version,
     NEXT_PUBLIC_BUILD_DATE: new Date().toISOString(),
+    // local | demo | live — drives the environment badge and the server's safety checks.
+    NEXT_PUBLIC_APP_ENV: process.env.APP_ENV ?? "local",
+  },
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   experimental: {

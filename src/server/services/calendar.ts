@@ -193,7 +193,7 @@ export async function getCalendar(
     ? availability.filter((item) => employeeIds.includes(item.employeeId))
     : availability;
 
-  // Everyone on the production team, including people with no allocation yet,
+  // Everyone in the crew, including people with no allocation yet,
   // so the calendar shows an empty lane instead of hiding them.
   // Inactive people are hidden, unless they still hold a booking in this range
   // (older data) — otherwise that booking would silently disappear from view.

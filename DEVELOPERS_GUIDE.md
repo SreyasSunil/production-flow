@@ -1,24 +1,22 @@
-# ProductionFlow — Developer Guide
+# CrewFlow — Developer Guide
 
-Practical guide for setting up, extending and operating the ProductionFlow codebase. For architecture, schema and current status see `PROJECT_CONTEXT.md`.
+Practical guide for setting up, extending and operating the CrewFlow codebase. For architecture, schema and current status see `PROJECT_CONTEXT.md`.
 
 ---
 
 ## 1. Quick Start
 
 ```powershell
-cd E:\ProductionFlow
+cd <path-to-repo>
 npm install
 Copy-Item .env.example .env
 npm run setup      # apply migration + seed the empty workspace
 npm run dev        # http://localhost:3000
 ```
 
-Admin account (password `Production@123`):
+The seed creates the first admin from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` in `.env`. If no password is set it generates one and prints it once in the terminal. You'll be asked to choose your own password at first sign-in. Skip the seed entirely to use the `/setup` page instead (that's how Live starts).
 
-| Email | Role |
-|---|---|
-| `admin@productionflow.io` | Super Admin |
+Environments (`APP_ENV`) are described in `ENVIRONMENTS.md`.
 
 Useful commands:
 
@@ -41,7 +39,7 @@ Useful commands:
 Set `DATABASE_URL` in `.env`; the app applies migrations and immutability triggers on boot.
 
 ```env
-DATABASE_URL=postgresql://productionflow:productionflow@localhost:5432/productionflow
+DATABASE_URL=postgresql://crewflow:crewflow@localhost:5432/crewflow
 DATABASE_POOL_MAX=10
 ```
 
@@ -193,7 +191,7 @@ Calendar conflict indicators are computed in memory for display; writes always r
 
 ## 7. Database Notes
 
-- PGlite lives in `data/productionflow` (`PGLITE_DATA_DIR`).
+- PGlite lives in `data/crewflow` (`PGLITE_DATA_DIR`).
 - Migrations and immutability triggers run automatically in `createStandaloneDb()` / `getDb()`.
 - To reset: stop dev server, `npm run db:reset`.
 - Trigger test:
@@ -241,6 +239,7 @@ Required coverage:
 - **Scheduling:** clean allocation, double-booking, cancelled rows ignored, leave/availability, inactive team members, outside-project warning, edit exclusion, role mismatch.
 - **Authorization:** exactly three login roles, full super-admin catalog, `admin.*` only for Super Admin, HOD workflow rights, Higher Authority read-only and masked, global-role policy, project visibility, managerial access, unknown project. `roles-sync.test.ts` covers retiring legacy roles.
 - **Employee records:** document expiry status, masking and audit redaction, expiring list, asset return audit and date validation.
+- **Passwords and setup:** own change, admin reset, forced change, first-run setup once only, Live config and seed guards.
 - **History integrity:** event per mutation with original values retained, conflict block + authorized override, override permission rejection, DB-level immutability for both tables.
 
 When asserting driver errors, remember Drizzle wraps the cause; walk `error.cause` (see `errorChainMessage` in `tests/assignment-history.test.ts`).
@@ -253,10 +252,10 @@ When asserting driver errors, remember Drizzle wraps the cause; walk `error.caus
 - **Versioning:** bump the version on every change — minor for features, patch for fixes — with `npm version <x.y.z> --no-git-tag-version` (updates `package.json` and the lock file together), and start the change-log entry in `PROJECT_CONTEXT.md` with that version. The About dialog and console show the version and build date, injected by `next.config.ts`.
 - `@tailwindcss/node` is pinned to `magic-string@0.30.21` via `package.json` overrides. Tailwind 4.3.5 otherwise pulls ESM-only `magic-string@1.x`, which breaks Next 15's webpack CSS loader with `ERR_REQUIRE_ESM`.
 - `next`'s nested `postcss` is pinned to `8.5.34` via overrides (Next 15.5 bundles a vulnerable 8.4.31). Drop it when upgrading Next to a release that ships a patched postcss.
-- Set `DATABASE_URL` to managed PostgreSQL and a strong `AUTH_SECRET` (32+ random bytes).
+- Set `APP_ENV` (`demo` or `live`), `DATABASE_URL` to managed PostgreSQL and a strong `AUTH_SECRET` (32+ random bytes). Live won't start without them. Full checklist: `ENVIRONMENTS.md`.
 - Run `npm run db:migrate` during release; the app also self-migrates on boot.
 - Health check: `GET /api/health`.
-- Back up production Postgres (`pg_dump` nightly + WAL). PGlite is dev/demo only.
+- Back up production Postgres (`pg_dump` nightly + WAL). PGlite is for local development only.
 - Terminate TLS at the reverse proxy; session cookies are `secure` in production.
 
 ---

@@ -1,5 +1,5 @@
 // Build-time app details, injected by next.config.ts from package.json.
-export const APP_NAME = "ProductionFlow";
+export const APP_NAME = "CrewFlow";
 export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "dev";
 export const APP_BUILD_DATE = process.env.NEXT_PUBLIC_BUILD_DATE ?? "";
 export const APP_AUTHOR = "Sreyas";

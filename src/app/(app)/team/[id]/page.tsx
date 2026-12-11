@@ -206,7 +206,7 @@ export default function TeamDetailPage() {
         <StatCard
           label="Current allocations"
           value={current.length}
-          hint={current[0] ? current[0].projectName : "Not on a production today"}
+          hint={current[0] ? current[0].projectName : "Not on a project today"}
           icon={<ClipboardList />}
           accent="indigo"
         />
@@ -275,8 +275,8 @@ export default function TeamDetailPage() {
                 items={employee.assignments}
                 showProject
                 onEdit={can(user, "assignments.update") ? (assignment) => setEditAssignment(assignment) : undefined}
-                emptyTitle="Not allocated to any production"
-                emptyDescription="Schedule this team member on a production to start building their calendar."
+                emptyTitle="Not allocated to any project"
+                emptyDescription="Schedule this team member on a project to start building their calendar."
                 emptyAction={
                   can(user, "assignments.create") ? (
                     <Button size="sm" onClick={() => setAssignOpen(true)}>
@@ -291,11 +291,11 @@ export default function TeamDetailPage() {
           <Card>
             <CardHeader>
               <CardTitle>Recently completed</CardTitle>
-              <CardDescription>Productions this person has worked on</CardDescription>
+              <CardDescription>Projects this person has worked on</CardDescription>
             </CardHeader>
             <CardContent>
               {employee.pastProjects.length === 0 ? (
-                <EmptyState compact icon={<Users />} title="No completed productions yet" />
+                <EmptyState compact icon={<Users />} title="No completed projects yet" />
               ) : (
                 <div className="flex flex-col divide-y divide-slate-100">
                   {employee.pastProjects.map((project) => (
@@ -417,7 +417,7 @@ export default function TeamDetailPage() {
             <Card className="lg:col-span-2">
               <CardHeader>
                 <CardTitle>Skills &amp; remarks</CardTitle>
-                <CardDescription>Capabilities used when matching people to productions</CardDescription>
+                <CardDescription>Capabilities used when matching people to projects</CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
                 <div>
@@ -581,7 +581,7 @@ export default function TeamDetailPage() {
           <DialogHeader>
             <DialogTitle>Record unavailability</DialogTitle>
             <DialogDescription>
-              Blocked dates are surfaced as conflicts whenever this team member overlaps a production.
+              Blocked dates are surfaced as conflicts whenever this team member overlaps a project.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>

@@ -1,10 +1,12 @@
 import "dotenv/config";
+import { randomBytes } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { createStandaloneDb } from "../src/server/db/client";
 import * as s from "../src/server/db/schema";
 import { hashPassword } from "../src/lib/password";
 import { DEFAULT_ROLES, ROLE_KEYS } from "../src/lib/permissions";
 import { syncRoles } from "../src/server/roles-sync";
+import { assertSeedAllowed } from "./env-guard";
 
 /**
  * Creates the production-team workspace shell only.
@@ -14,8 +16,17 @@ import { syncRoles } from "../src/server/roles-sync";
  * Project Coordinator) is ready so the team can be entered by hand from the
  * Team page, then scheduled on the calendar.
  */
-const ADMIN_EMAIL = "admin@productionflow.io";
-const ADMIN_PASSWORD = "Production@123";
+// Sample data is for Local and Demo only. Live creates its first admin through the /setup page.
+assertSeedAllowed("seed");
+
+// Credentials come from the environment so no password lives in the repository.
+// If SEED_ADMIN_PASSWORD isn't set, a random one is generated and printed once.
+const ADMIN_EMAIL = (process.env.SEED_ADMIN_EMAIL || "admin@example.com").trim().toLowerCase();
+const PASSWORD_FROM_ENV = Boolean(process.env.SEED_ADMIN_PASSWORD?.trim());
+const ADMIN_PASSWORD = PASSWORD_FROM_ENV
+  ? process.env.SEED_ADMIN_PASSWORD!.trim()
+  : `${randomBytes(9).toString("base64url")}7a`;
+const COMPANY_NAME = process.env.SEED_COMPANY_NAME?.trim() || "CrewFlow Demo";
 
 async function truncateAll(db: Awaited<ReturnType<typeof createStandaloneDb>>["db"]) {
   await db.execute(sql`
@@ -134,8 +145,8 @@ async function main() {
   await db.insert(s.notifications).values({
     userId: admin.id,
     type: "reminder",
-    title: "Start with your production team",
-    body: "Add your project managers, production managers and coordinators on the Team page. Then create a production and place people on the calendar.",
+    title: "Start with your crew",
+    body: "Add your crew on the Team page. Then create a project and place people on the calendar.",
     link: "/guide",
     entityType: "workspace",
     entityId: null,
@@ -145,7 +156,7 @@ async function main() {
     {
       key: "workspace",
       value: {
-        companyName: "ProductionFlow",
+        companyName: COMPANY_NAME,
         timezone: "Asia/Dubai",
         currency: "AED",
         weekStartsOn: 1,
@@ -173,9 +184,14 @@ async function main() {
     UNION ALL SELECT 'assignments', COUNT(*)::text FROM project_assignments
   `);
 
-  console.log("[seed] Production team workspace ready:");
+  console.log("[seed] CrewFlow workspace ready:");
   for (const row of counts.rows) console.log(`   ${row.table_name.padEnd(14)} ${row.count}`);
-  console.log(`[seed] Sign in with ${ADMIN_EMAIL} / ${ADMIN_PASSWORD}`);
+  if (PASSWORD_FROM_ENV) {
+    console.log(`[seed] Sign in as ${ADMIN_EMAIL} with the password in SEED_ADMIN_PASSWORD.`);
+  } else {
+    console.log(`[seed] Sign in as ${ADMIN_EMAIL} with this one-time generated password (save it now; it is not stored anywhere else):`);
+    console.log(`       ${ADMIN_PASSWORD}`);
+  }
   await close();
   process.exit(0);
 }

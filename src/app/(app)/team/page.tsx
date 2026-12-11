@@ -76,9 +76,9 @@ export default function TeamPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        eyebrow="Production team"
+        eyebrow="Crew"
         title="Team"
-        description="Project managers, production managers and coordinators. See who is free, who is booked and where everyone is working."
+        description="Everyone you schedule. See who is free, who is booked and where everyone is working."
         actions={
           can(user, "employees.create") ? (
             <Button size="sm" onClick={() => setCreateOpen(true)}>
@@ -181,7 +181,7 @@ export default function TeamPage() {
             description={
               debounced || designationId || departmentId || status
                 ? "Try different filters or search terms."
-                : "Add your production team to start allocating them to projects."
+                : "Add your crew to start allocating them to projects."
             }
             action={
               can(user, "employees.create") ? (
@@ -307,7 +307,7 @@ export default function TeamPage() {
         <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle>Add team member</DialogTitle>
-            <DialogDescription>Create a personnel profile that can be allocated to productions.</DialogDescription>
+            <DialogDescription>Create a personnel profile that can be allocated to projects.</DialogDescription>
           </DialogHeader>
           <DialogBody>
             <EmployeeForm

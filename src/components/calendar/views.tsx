@@ -396,7 +396,7 @@ export function CalendarDayView({
             {!data.projects.some(
               (project) => project.startDate <= data.from && project.endDate >= data.from,
             ) ? (
-              <p className="text-[11px] text-slate-400">No productions in progress.</p>
+              <p className="text-[11px] text-slate-400">No projects in progress.</p>
             ) : null}
           </div>
         </div>
@@ -498,7 +498,7 @@ export function CalendarTimelineView({
       </div>
       <div className="flex flex-col divide-y divide-slate-100">
         {data.projects.length === 0 ? (
-          <div className="px-4 py-12 text-center text-xs text-slate-500">No productions in this window.</div>
+          <div className="px-4 py-12 text-center text-xs text-slate-500">No projects in this window.</div>
         ) : (
           data.projects.map((project) => {
             const start = project.startDate > data.from ? project.startDate : data.from;
@@ -566,7 +566,7 @@ export function CalendarResourcesView({
       <div className="rounded-xl border border-dashed border-slate-200 bg-white px-6 py-16 text-center">
         <Users className="mx-auto h-5 w-5 text-slate-300" />
         <p className="mt-2 text-sm font-medium text-slate-700">No team members yet</p>
-        <p className="text-xs text-slate-500">Add your production team to see their schedule here.</p>
+        <p className="text-xs text-slate-500">Add your crew to see their schedule here.</p>
       </div>
     );
   }

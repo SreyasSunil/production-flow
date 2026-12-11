@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bell,
   BookOpen,
   ChevronRight,
   CircleHelp,
@@ -31,6 +32,8 @@ import { NotificationsMenu } from "@/components/shell/notifications";
 import { can, type SessionUser } from "@/components/shell/nav-config";
 import { useActiveNavItem } from "@/components/shell/sidebar";
 import { ThemeSegmented, ThemeToggle } from "@/components/theme";
+import { APP_NAME } from "@/lib/app-info";
+import { EnvBadge } from "@/components/shell/env-badge";
 
 export function Topbar({
   user,
@@ -95,7 +98,7 @@ export function Topbar({
               {activeItem.label}
             </Link>
           ) : (
-            <span className="font-medium text-slate-700">ProductionFlow</span>
+            <span className="font-medium text-slate-700">{APP_NAME}</span>
           )}
           {isDetail ? (
             <>
@@ -103,6 +106,7 @@ export function Topbar({
               <span className="truncate text-slate-400">Detail</span>
             </>
           ) : null}
+          <EnvBadge className="ml-1.5" compactOnMobile />
         </nav>
 
         <div className="ml-auto flex items-center gap-1.5">
@@ -168,13 +172,18 @@ export function Topbar({
               </div>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
+                <Link href="/profile">
+                  <UserRound className="h-4 w-4 text-slate-400" /> My profile &amp; password
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
                 <Link href="/settings">
-                  <UserRound className="h-4 w-4 text-slate-400" /> Profile & preferences
+                  <Settings className="h-4 w-4 text-slate-400" /> Preferences
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link href="/settings#notifications">
-                  <Settings className="h-4 w-4 text-slate-400" /> Notifications
+                  <Bell className="h-4 w-4 text-slate-400" /> Notifications
                 </Link>
               </DropdownMenuItem>
               {can(user, "admin.users") || can(user, "admin.roles") || can(user, "admin.taxonomy") ? (

@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/layout-bits";
 import { apiFetch, queryKeys } from "@/lib/client";
 import type { SearchResults } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { APP_NAME } from "@/lib/app-info";
 import { useSession } from "@/components/shell/session";
 import { ALL_NAV_ITEMS, canSeeNav } from "@/components/shell/nav-config";
 
@@ -74,7 +75,7 @@ export function CommandPalette({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="lg" className="top-[18%] translate-y-0 p-0">
-        <DialogTitle className="sr-only">Search ProductionFlow</DialogTitle>
+        <DialogTitle className="sr-only">Search {APP_NAME}</DialogTitle>
         <div className="flex items-center gap-2.5 border-b border-slate-100 px-4">
           <Search className="h-4 w-4 shrink-0 text-slate-400" />
           <input

@@ -39,14 +39,30 @@ export const loginSchema = z.object({
   remember: z.boolean().optional(),
 });
 
+/** One password rule for every form: first-run setup, new users, admin reset and "change my password". */
+export const newPasswordSchema = z
+  .string()
+  .min(10, "Use at least 10 characters.")
+  .max(128, "Use at most 128 characters.")
+  .regex(/[A-Za-z]/, "Include at least one letter.")
+  .regex(/[0-9]/, "Include at least one number.");
+
 export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1),
-  newPassword: z
-    .string()
-    .min(10, "Use at least 10 characters.")
-    .max(128)
-    .regex(/[A-Za-z]/, "Include at least one letter.")
-    .regex(/[0-9]/, "Include at least one number."),
+  currentPassword: z.string().min(1, "Enter your current password."),
+  newPassword: newPasswordSchema,
+});
+
+export const adminResetPasswordSchema = z.object({
+  password: newPasswordSchema,
+  requireChange: z.boolean().default(true),
+  signOutEverywhere: z.boolean().default(true),
+});
+
+export const firstRunSetupSchema = z.object({
+  companyName: z.string().trim().min(2, "Enter your organisation's name.").max(120),
+  name: z.string().trim().min(2, "Enter your name.").max(160),
+  email: z.email("Enter a valid email address."),
+  password: newPasswordSchema,
 });
 
 export const profileSchema = z.object({
@@ -347,10 +363,11 @@ export const calendarQuerySchema = z.object({
 export const userCreateSchema = z.object({
   name: z.string().trim().min(2).max(160),
   email: z.email(),
-  password: z.string().min(10).max(128),
+  password: newPasswordSchema,
   roleId: idSchema,
   employeeId: idSchema.nullish(),
   isActive: z.boolean().default(true),
+  requireChange: z.boolean().default(true),
 });
 
 export const userUpdateSchema = z.object({
@@ -358,7 +375,6 @@ export const userUpdateSchema = z.object({
   roleId: idSchema.optional(),
   employeeId: idSchema.nullish(),
   isActive: z.boolean().optional(),
-  password: z.string().min(10).max(128).optional(),
 });
 
 export const rolePermissionsSchema = z.object({

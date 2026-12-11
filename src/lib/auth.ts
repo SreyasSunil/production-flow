@@ -14,6 +14,7 @@ import {
 } from "@/server/db/schema";
 import { UnauthorizedError, ForbiddenError } from "@/lib/errors";
 import { ALL_PERMISSION_KEYS, isGlobalRole } from "@/lib/permissions";
+import { authSecret } from "@/server/config";
 
 export const SESSION_COOKIE = "pf_session";
 const SESSION_TTL_DAYS = 30;
@@ -33,6 +34,7 @@ export type AuthUser = {
   designationName: string | null;
   avatarColor: string;
   isGlobal: boolean;
+  mustChangePassword: boolean;
 };
 
 /* ------------------------------------------------------------------ */
@@ -47,7 +49,7 @@ export type AuthUser = {
 
 function sessionDigest(token: string) {
   return createHash("sha256")
-    .update(`${token}:${process.env.AUTH_SECRET ?? "productionflow-dev-secret"}`)
+    .update(`${token}:${authSecret()}`)
     .digest("hex");
 }
 
@@ -84,6 +86,13 @@ export async function clearSessionCookie() {
   store.delete(SESSION_COOKIE);
 }
 
+/** Hash of the session token on this request, so callers can keep it while revoking the rest. */
+export async function currentSessionHash(): Promise<string | null> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  return token ? sessionDigest(token) : null;
+}
+
 export async function revokeCurrentSession() {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
@@ -108,6 +117,7 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
       email: users.email,
       name: users.name,
       isActive: users.isActive,
+      mustChangePassword: users.mustChangePassword,
       roleId: roles.id,
       roleKey: roles.key,
       roleName: roles.name,
@@ -157,6 +167,7 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
     designationName: row.designationName,
     avatarColor: row.employeeColor ?? "#4f46e5",
     isGlobal: isGlobalRole(row.roleKey),
+    mustChangePassword: row.mustChangePassword,
   };
 });
 

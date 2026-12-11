@@ -96,9 +96,13 @@ export function api(fn: Handler) {
   };
 }
 
-export async function requireApiUser(): Promise<AuthUser> {
+export async function requireApiUser(options: { allowPendingPasswordChange?: boolean } = {}): Promise<AuthUser> {
   const user = await getCurrentUser();
   if (!user) throw new UnauthorizedError();
+  // A temporary password set by an admin only unlocks "choose your own password" and "sign out".
+  if (user.mustChangePassword && !options.allowPendingPasswordChange) {
+    throw new AppError("Choose a new password before continuing.", 403, "password_change_required");
+  }
   return user;
 }
 

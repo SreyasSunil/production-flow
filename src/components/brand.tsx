@@ -187,7 +187,7 @@ export function Splash() {
         <div className="pf-splash__status">
           <span>Loading the team calendar…</span>
           <span>Checking availability…</span>
-          <span>Lining up productions…</span>
+          <span>Lining up the crew…</span>
         </div>
       </div>
       <div className="absolute bottom-6 flex items-center gap-1.5 text-[10px] text-slate-500">

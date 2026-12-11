@@ -69,7 +69,7 @@ export function Field({
   children,
 }: {
   label: string;
-  hint?: string;
+  hint?: React.ReactNode;
   error?: string;
   required?: boolean;
   className?: string;
@@ -84,9 +84,11 @@ export function Field({
       {children}
       {error ? (
         <p className="text-[11px] font-medium text-rose-600">{error}</p>
-      ) : hint ? (
+      ) : typeof hint === "string" ? (
         <p className="text-[11px] text-slate-500">{hint}</p>
-      ) : null}
+      ) : (
+        hint ?? null
+      )}
     </div>
   );
 }

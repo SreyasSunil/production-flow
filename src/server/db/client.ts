@@ -3,13 +3,14 @@ import { mkdirSync } from "node:fs";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { sql } from "drizzle-orm";
 import * as schema from "./schema";
+import { assertServerConfig } from "../config";
 
 export type AppDatabase = NodePgDatabase<typeof schema> & {
   $client?: unknown;
 };
 
 type DbGlobal = {
-  __productionflowDb?: Promise<AppDatabase>;
+  __crewflowDb?: Promise<AppDatabase>;
 };
 
 const globalForDb = globalThis as unknown as DbGlobal;
@@ -49,6 +50,8 @@ async function applyPostMigrations(db: AppDatabase) {
 }
 
 async function createDatabase(): Promise<AppDatabase> {
+  // Demo and live must never start on the embedded database or a placeholder secret.
+  assertServerConfig();
   const connectionString = process.env.DATABASE_URL?.trim();
 
   if (connectionString) {
@@ -76,7 +79,7 @@ async function createDatabase(): Promise<AppDatabase> {
     import("drizzle-orm/pglite"),
     import("drizzle-orm/pglite/migrator"),
   ]);
-  const dataDir = process.env.PGLITE_DATA_DIR?.trim() || "./data/productionflow";
+  const dataDir = process.env.PGLITE_DATA_DIR?.trim() || "./data/crewflow";
   const location = dataDir === "memory://" ? "memory://" : path.resolve(process.cwd(), dataDir);
   if (location !== "memory://") mkdirSync(path.dirname(location), { recursive: true });
   const client = new PGlite(location);
@@ -89,13 +92,13 @@ async function createDatabase(): Promise<AppDatabase> {
 }
 
 export function getDb(): Promise<AppDatabase> {
-  if (!globalForDb.__productionflowDb) {
-    globalForDb.__productionflowDb = createDatabase().catch((error) => {
-      globalForDb.__productionflowDb = undefined;
+  if (!globalForDb.__crewflowDb) {
+    globalForDb.__crewflowDb = createDatabase().catch((error) => {
+      globalForDb.__crewflowDb = undefined;
       throw error;
     });
   }
-  return globalForDb.__productionflowDb;
+  return globalForDb.__crewflowDb;
 }
 
 /** Fresh database handle for scripts/tests (bypasses the process cache). */

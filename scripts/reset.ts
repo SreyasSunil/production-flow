@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { sql } from "drizzle-orm";
 import { createStandaloneDb } from "../src/server/db/client";
+import { assertSeedAllowed } from "./env-guard";
 
 /**
  * Truncates every application table (keeping the schema) and, unless
@@ -33,6 +34,8 @@ async function truncateAll() {
 }
 
 async function main() {
+  // Wiping data is never allowed on Live, whatever flags are passed.
+  assertSeedAllowed("reset");
   await truncateAll();
   if (!process.argv.includes("--no-seed")) {
     const { execSync } = await import("node:child_process");

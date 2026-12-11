@@ -7,7 +7,7 @@ import { visibleProjectCondition } from "@/server/authz";
 import type { SearchResults } from "@/lib/types";
 
 const PAGES: Array<{ href: string; label: string; keywords: string }> = [
-  { href: "/calendar", label: "Production Calendar", keywords: "schedule timeline week month team" },
+  { href: "/calendar", label: "Crew Calendar", keywords: "schedule timeline week month team" },
   { href: "/projects", label: "Projects", keywords: "productions shows events clients venues" },
   { href: "/team", label: "Team", keywords: "people employees staff availability designations" },
   { href: "/history", label: "History", keywords: "audit changelog events log changes" },

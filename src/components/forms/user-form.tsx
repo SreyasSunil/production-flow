@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Switch } from "@/components/ui/controls";
+import { Checkbox, Switch } from "@/components/ui/controls";
 import { Field, Input, Select } from "@/components/ui/input";
 import { FormActions, FormError, FormGrid } from "@/components/forms/form-utils";
 import { apiFetch, ApiError, queryKeys } from "@/lib/client";
 import { useLookups } from "@/lib/queries";
 import type { AdminPayload } from "@/lib/types";
+import { generateTemporaryPassword, PasswordRules } from "@/components/auth/password-field";
 
 type AdminUser = AdminPayload["users"][number];
 
@@ -30,6 +31,7 @@ export function UserForm({
     roleId: user?.roleId ?? "",
     employeeId: user?.employeeId ?? "",
     isActive: user?.isActive ?? true,
+    requireChange: true,
   });
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
@@ -46,7 +48,6 @@ export function UserForm({
             roleId: form.roleId,
             employeeId: form.employeeId || null,
             isActive: form.isActive,
-            ...(form.password ? { password: form.password } : {}),
           },
         });
       }
@@ -59,6 +60,7 @@ export function UserForm({
           roleId: form.roleId,
           employeeId: form.employeeId || null,
           isActive: form.isActive,
+          requireChange: form.requireChange,
         },
       });
     },
@@ -91,14 +93,27 @@ export function UserForm({
             disabled={!!user}
           />
         </Field>
-        <Field label={user ? "Reset password" : "Password"} required={!user} hint={user ? "Leave blank to keep the current password." : "At least 10 characters."}>
-          <Input
-            type="password"
-            value={form.password}
-            onChange={(event) => set("password", event.target.value)}
-            placeholder={user ? "••••••••" : "Minimum 10 characters"}
-          />
-        </Field>
+        {!user ? (
+          <Field label="First password" required hint={<PasswordRules value={form.password} />}>
+            <div className="flex gap-1.5">
+              <Input
+                type="text"
+                value={form.password}
+                onChange={(event) => set("password", event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                className="font-mono"
+              />
+              <button
+                type="button"
+                onClick={() => set("password", generateTemporaryPassword())}
+                className="shrink-0 rounded-lg border border-slate-200 px-2.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Generate
+              </button>
+            </div>
+          </Field>
+        ) : null}
         <Field label="Role" required>
           <Select value={form.roleId} onChange={(event) => set("roleId", event.target.value)}>
             <option value="">Select role</option>
@@ -126,6 +141,19 @@ export function UserForm({
           </label>
         </div>
       </FormGrid>
+      {!user ? (
+        <label className="flex cursor-pointer items-start gap-2 text-[12px] text-slate-600">
+          <Checkbox
+            checked={form.requireChange}
+            onCheckedChange={(value) => set("requireChange", value === true)}
+            className="mt-0.5"
+          />
+          <span>
+            Ask them to choose their own password the first time they sign in
+            <span className="block text-[11px] text-slate-400">Recommended: then only they know it.</span>
+          </span>
+        </label>
+      ) : null}
       <FormActions onCancel={onCancel} pending={mutation.isPending} submitLabel={user ? "Save user" : "Create user"} />
     </form>
   );

@@ -24,7 +24,7 @@ export function AssignmentTable({
   onReplace,
   onCancel,
   emptyTitle = "No one scheduled yet",
-  emptyDescription = "Schedule team members to build this production's schedule.",
+  emptyDescription = "Schedule team members to build this project's schedule.",
   emptyAction,
 }: {
   items: AssignmentRow[];
