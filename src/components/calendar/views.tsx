@@ -565,7 +565,7 @@ export function CalendarResourcesView({
     return (
       <div className="rounded-xl border border-dashed border-slate-200 bg-white px-6 py-16 text-center">
         <Users className="mx-auto h-5 w-5 text-slate-300" />
-        <p className="mt-2 text-sm font-medium text-slate-700">No team members yet</p>
+        <p className="mt-2 text-sm font-medium text-slate-700">No crew members yet</p>
         <p className="text-xs text-slate-500">Add your crew to see their schedule here.</p>
       </div>
     );
@@ -574,7 +574,7 @@ export function CalendarResourcesView({
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
       <div className="flex items-center border-b border-slate-200 bg-slate-50/80 px-3 py-2">
-        <div className="w-44 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Team member</div>
+        <div className="w-44 shrink-0 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Crew member</div>
         <div className="flex flex-1 justify-between text-[9px] text-slate-400">
           <span>{format(new Date(`${data.from}T12:00:00`), "d MMM")}</span>
           <span>{format(new Date(`${data.to}T12:00:00`), "d MMM")}</span>

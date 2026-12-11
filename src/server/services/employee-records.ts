@@ -3,6 +3,7 @@ import type { AppDatabase } from "@/server/db/client";
 import type { AuthUser } from "@/lib/auth";
 import { designations, employeeAssets, employeeDocuments, employees } from "@/server/db/schema";
 import { NotFoundError, ValidationError } from "@/lib/errors";
+import { assertCrewAccess, crewScopeCondition } from "@/server/scope";
 import { writeAudit } from "@/server/events";
 import { addDaysOnly, daysInclusive, todayDateOnly } from "@/lib/dates";
 import { DOCUMENT_EXPIRY_WARNING_DAYS, DOCUMENT_TYPE_LABELS } from "@/lib/constants";
@@ -33,11 +34,14 @@ export function documentStatus(expiresOn: string | null, today = todayDateOnly()
   return { status: days <= DOCUMENT_EXPIRY_WARNING_DAYS ? "expiring" : "valid", daysToExpiry: days };
 }
 
-/** Viewers without `employees.view_sensitive` only see the last four characters of a document number. */
-export function maskNumber(number: string | null, user: AuthUser) {
-  if (!number) return { number: null, numberMasked: false };
-  if (user.permissions.includes("employees.view_sensitive")) return { number, numberMasked: false };
-  return { number: `•••• ${number.slice(-4)}`, numberMasked: true };
+/**
+ * Links point at passport and visa scans, so they are only returned to viewers with
+ * `employees.view_sensitive`. Everyone else still sees the dates and status.
+ */
+export function visibleLink(link: string | null, user: Pick<AuthUser, "permissions">) {
+  if (!link) return { link: null, linkHidden: false };
+  if (user.permissions.includes("employees.view_sensitive")) return { link, linkHidden: false };
+  return { link: null, linkHidden: true };
 }
 
 function toDocumentRow(record: DocumentRecord, user: AuthUser): EmployeeDocumentRow {
@@ -47,7 +51,7 @@ function toDocumentRow(record: DocumentRecord, user: AuthUser): EmployeeDocument
     employeeId: record.employeeId,
     type: record.type,
     title: record.title,
-    ...maskNumber(record.number, user),
+    ...visibleLink(record.link, user),
     issuedOn: dateOrNull(record.issuedOn),
     expiresOn,
     notes: record.notes,
@@ -56,6 +60,7 @@ function toDocumentRow(record: DocumentRecord, user: AuthUser): EmployeeDocument
 }
 
 export async function listDocuments(db: AppDatabase, user: AuthUser, employeeId: string) {
+  await assertCrewAccess(db, user, employeeId);
   const rows = await db
     .select()
     .from(employeeDocuments)
@@ -70,7 +75,7 @@ async function employeeLabel(db: AppDatabase, employeeId: string) {
     .from(employees)
     .where(eq(employees.id, employeeId))
     .limit(1);
-  if (!row) throw new NotFoundError("Team member not found.");
+  if (!row) throw new NotFoundError("Crew member not found.");
   return `${row.code} — ${row.firstName} ${row.lastName}`;
 }
 
@@ -79,7 +84,7 @@ const documentLabel = (type: string, title: string | null) => title || DOCUMENT_
 type DocumentInput = {
   type?: string;
   title?: string | null;
-  number?: string | null;
+  link?: string | null;
   issuedOn?: string | null;
   expiresOn?: string | null;
   notes?: string | null;
@@ -92,6 +97,7 @@ export async function createDocument(
   input: DocumentInput & { type: string },
   meta: RequestMeta = {},
 ) {
+  await assertCrewAccess(db, user, employeeId);
   const who = await employeeLabel(db, employeeId);
   const [row] = await db
     .insert(employeeDocuments)
@@ -99,7 +105,7 @@ export async function createDocument(
       employeeId,
       type: input.type as DocumentRecord["type"],
       title: input.title ?? null,
-      number: input.number ?? null,
+      link: input.link ?? null,
       issuedOn: input.issuedOn ?? null,
       expiresOn: input.expiresOn ?? null,
       notes: input.notes ?? null,
@@ -111,7 +117,7 @@ export async function createDocument(
     action: "employee.document_added",
     entityType: "employee",
     entityId: employeeId,
-    // Never write document numbers into the audit trail: it is permanent and widely readable.
+    // Links are left out of the audit trail: it is permanent and readable by more people.
     summary: `Added ${documentLabel(row.type, row.title)} for ${who}.`,
     after: { type: row.type, title: row.title, issuedOn: row.issuedOn, expiresOn: row.expiresOn },
     ...meta,
@@ -128,6 +134,7 @@ export async function updateDocument(
 ) {
   const [current] = await db.select().from(employeeDocuments).where(eq(employeeDocuments.id, id)).limit(1);
   if (!current) throw new NotFoundError("Document not found.");
+  await assertCrewAccess(db, user, current.employeeId);
   const issuedOn = patch.issuedOn !== undefined ? patch.issuedOn : dateOrNull(current.issuedOn);
   const expiresOn = patch.expiresOn !== undefined ? patch.expiresOn : dateOrNull(current.expiresOn);
   if (issuedOn && expiresOn && issuedOn > expiresOn) {
@@ -140,7 +147,7 @@ export async function updateDocument(
     .set({
       type: (patch.type as DocumentRecord["type"]) ?? current.type,
       title: patch.title !== undefined ? patch.title : current.title,
-      number: patch.number !== undefined ? patch.number : current.number,
+      link: patch.link !== undefined ? patch.link : current.link,
       issuedOn,
       expiresOn,
       notes: patch.notes !== undefined ? patch.notes : current.notes,
@@ -164,6 +171,7 @@ export async function updateDocument(
 export async function deleteDocument(db: AppDatabase, user: AuthUser, id: string, meta: RequestMeta = {}) {
   const [current] = await db.select().from(employeeDocuments).where(eq(employeeDocuments.id, id)).limit(1);
   if (!current) throw new NotFoundError("Document not found.");
+  await assertCrewAccess(db, user, current.employeeId);
   const who = await employeeLabel(db, current.employeeId);
   await db.delete(employeeDocuments).where(eq(employeeDocuments.id, id));
   await writeAudit(db, {
@@ -178,7 +186,7 @@ export async function deleteDocument(db: AppDatabase, user: AuthUser, id: string
   return { ok: true };
 }
 
-/** Documents of active team members that have expired or expire within `days`. */
+/** Documents of active crew members that have expired or expire within `days`. */
 export async function listExpiringDocuments(
   db: AppDatabase,
   user: AuthUser,
@@ -200,6 +208,7 @@ export async function listExpiringDocuments(
         isNotNull(employeeDocuments.expiresOn),
         lte(employeeDocuments.expiresOn, addDaysOnly(todayDateOnly(), days)),
         ne(employees.status, "inactive"),
+        crewScopeCondition(user),
       ),
     )
     .orderBy(asc(employeeDocuments.expiresOn));
@@ -228,7 +237,8 @@ function toAssetRow(record: AssetRecord): EmployeeAssetRow {
   };
 }
 
-export async function listAssets(db: AppDatabase, employeeId: string) {
+export async function listAssets(db: AppDatabase, employeeId: string, user?: Pick<AuthUser, "crewScope">) {
+  if (user) await assertCrewAccess(db, user, employeeId);
   const rows = await db
     .select()
     .from(employeeAssets)
@@ -253,6 +263,7 @@ export async function createAsset(
   input: AssetInput & { name: string },
   meta: RequestMeta = {},
 ) {
+  await assertCrewAccess(db, user, employeeId);
   const who = await employeeLabel(db, employeeId);
   const [row] = await db
     .insert(employeeAssets)
@@ -288,6 +299,7 @@ export async function updateAsset(
 ) {
   const [current] = await db.select().from(employeeAssets).where(eq(employeeAssets.id, id)).limit(1);
   if (!current) throw new NotFoundError("Asset not found.");
+  await assertCrewAccess(db, user, current.employeeId);
   const issuedOn = patch.issuedOn !== undefined ? patch.issuedOn : dateOrNull(current.issuedOn);
   const returnedOn = patch.returnedOn !== undefined ? patch.returnedOn : dateOrNull(current.returnedOn);
   if (issuedOn && returnedOn && issuedOn > returnedOn) {
@@ -325,6 +337,7 @@ export async function updateAsset(
 export async function deleteAsset(db: AppDatabase, user: AuthUser, id: string, meta: RequestMeta = {}) {
   const [current] = await db.select().from(employeeAssets).where(eq(employeeAssets.id, id)).limit(1);
   if (!current) throw new NotFoundError("Asset not found.");
+  await assertCrewAccess(db, user, current.employeeId);
   const who = await employeeLabel(db, current.employeeId);
   await db.delete(employeeAssets).where(eq(employeeAssets.id, id));
   await writeAudit(db, {

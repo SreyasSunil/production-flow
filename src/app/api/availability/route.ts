@@ -12,14 +12,14 @@ const querySchema = z.object({
 });
 
 export const GET = api(async (req) => {
-  await requireApiPermission("availability.view");
+  const user = await requireApiPermission("availability.view");
   const params: Record<string, string> = {};
   req.nextUrl.searchParams.forEach((value, key) => {
     if (value) params[key] = value;
   });
   const query = querySchema.parse(params);
   const db = await getDb();
-  return { items: await listAvailability(db, query) };
+  return { items: await listAvailability(db, query, user) };
 });
 
 export const POST = api(async (req) => {

@@ -62,7 +62,7 @@ export function AvailabilityForm({
     >
       <FormError message={error} />
       <FormGrid>
-        <Field label="Team member" required className="sm:col-span-2">
+        <Field label="Crew member" required className="sm:col-span-2">
           <Select value={form.employeeId} onChange={(event) => set("employeeId", event.target.value)} disabled={!!defaultEmployeeId}>
             <option value="">Select a person</option>
             {lookups?.employees.map((employee) => (

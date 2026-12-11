@@ -30,11 +30,12 @@ import { EmptyState, PageHeader, Spinner, Td, Th, TableShell, Tr } from "@/compo
 import { EmployeeStatusBadge, RoleChip } from "@/components/status";
 import { EmployeeForm } from "@/components/forms/employee-form";
 import { ExpiringDocumentsCard } from "@/components/team/expiring-documents-card";
+import { ExpiringVisasCard } from "@/components/team/expiring-visas-card";
 import { useEmployee, useEmployees, useLookups } from "@/lib/queries";
 import { ApiError } from "@/lib/client";
 import { useSession } from "@/components/shell/session";
 import { can } from "@/components/shell/nav-config";
-import { EMPLOYEE_STATUS_META, type EmployeeStatus } from "@/lib/constants";
+import { CREW_TYPE_LABELS, CREW_TYPES, EMPLOYEE_STATUS_META, type EmployeeStatus } from "@/lib/constants";
 
 const PAGE_SIZE = 24;
 
@@ -44,7 +45,9 @@ export default function TeamPage() {
   const { data: lookups } = useLookups();
   const [search, setSearch] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
-  const [designationId, setDesignationId] = React.useState("");
+  const [levelId, setLevelId] = React.useState("");
+  const [branchId, setBranchId] = React.useState("");
+  const [crewType, setCrewType] = React.useState("");
   const [departmentId, setDepartmentId] = React.useState("");
   const [status, setStatus] = React.useState("");
   const [page, setPage] = React.useState(1);
@@ -59,13 +62,15 @@ export default function TeamPage() {
   const filters = React.useMemo(
     () => ({
       q: debounced || undefined,
-      designationId: designationId || undefined,
+      levelId: levelId || undefined,
+      branchId: branchId || undefined,
+      crewType: crewType || undefined,
       departmentId: departmentId || undefined,
       status: status || undefined,
       page,
       pageSize: PAGE_SIZE,
     }),
-    [debounced, designationId, departmentId, status, page],
+    [debounced, levelId, branchId, crewType, departmentId, status, page],
   );
 
   const { data, isLoading, isFetching, isError, refetch } = useEmployees(filters);
@@ -76,18 +81,19 @@ export default function TeamPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        eyebrow="Crew"
-        title="Team"
-        description="Everyone you schedule. See who is free, who is booked and where everyone is working."
+        eyebrow="People"
+        title="Crew"
+        description="Everyone you schedule, most senior first. See who is free, who is booked and whose visa needs attention."
         actions={
           can(user, "employees.create") ? (
             <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus className="h-3.5 w-3.5" /> Add team member
+              <Plus className="h-3.5 w-3.5" /> Add crew member
             </Button>
           ) : null
         }
       />
 
+      <ExpiringVisasCard />
       <ExpiringDocumentsCard />
 
       <Card className="p-3">
@@ -100,26 +106,12 @@ export default function TeamPage() {
                 setSearch(event.target.value);
                 setPage(1);
               }}
-              placeholder="Search by name, email, code or designation…"
+              placeholder="Search crew…"
+              aria-label="Search crew by name, email, code or job title"
               className="pl-9"
             />
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex">
-            <Select
-              value={designationId}
-              onChange={(event) => {
-                setDesignationId(event.target.value);
-                setPage(1);
-              }}
-              className="lg:w-44"
-            >
-              <option value="">All designations</option>
-              {lookups?.designations.map((designation) => (
-                <option key={designation.id} value={designation.id}>
-                  {designation.name}
-                </option>
-              ))}
-            </Select>
             <Select
               value={departmentId}
               onChange={(event) => {
@@ -127,11 +119,64 @@ export default function TeamPage() {
                 setPage(1);
               }}
               className="lg:w-40"
+              aria-label="All departments"
             >
               <option value="">All departments</option>
-              {lookups?.departments.map((department) => (
-                <option key={department.id} value={department.id}>
-                  {department.name}
+              {lookups?.departments
+                .filter((department) => !lookups.crewScope.departmentIds || lookups.crewScope.departmentIds.includes(department.id))
+                .map((department) => (
+                  <option key={department.id} value={department.id}>
+                    {department.name}
+                  </option>
+                ))}
+            </Select>
+            <Select
+              value={branchId}
+              onChange={(event) => {
+                setBranchId(event.target.value);
+                setPage(1);
+              }}
+              className="lg:w-36"
+              aria-label="All branches"
+            >
+              <option value="">All branches</option>
+              {lookups?.branches
+                .filter((branch) => !lookups.crewScope.branchIds || lookups.crewScope.branchIds.includes(branch.id))
+                .map((branch) => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.name}
+                  </option>
+                ))}
+            </Select>
+            <Select
+              value={levelId}
+              onChange={(event) => {
+                setLevelId(event.target.value);
+                setPage(1);
+              }}
+              className="lg:w-36"
+              aria-label="All levels"
+            >
+              <option value="">All levels</option>
+              {lookups?.levels.map((level) => (
+                <option key={level.id} value={level.id}>
+                  {level.name}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={crewType}
+              onChange={(event) => {
+                setCrewType(event.target.value);
+                setPage(1);
+              }}
+              className="lg:w-36"
+              aria-label="All crew types"
+            >
+              <option value="">All crew types</option>
+              {CREW_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {CREW_TYPE_LABELS[type]}
                 </option>
               ))}
             </Select>
@@ -156,7 +201,7 @@ export default function TeamPage() {
           <SlidersHorizontal className="h-3.5 w-3.5" />
           {isFetching && !isLoading ? <Spinner /> : null}
           <span>
-            {total} {total === 1 ? "person" : "people"}
+            {total} crew {total === 1 ? "member" : "members"}
             {debounced ? ` matching “${debounced}”` : ""}
           </span>
         </div>
@@ -164,29 +209,29 @@ export default function TeamPage() {
 
       {isError ? (
         <Card className="p-6 text-sm text-rose-600">
-          Failed to load the team.{" "}
+          Couldn't load the crew list.{" "}
           <button className="font-medium underline" onClick={() => refetch()}>
             Retry
           </button>
         </Card>
       ) : isLoading ? (
-        <SkeletonRegion label="Loading team">
+        <SkeletonRegion label="Loading crew">
           <PersonCardGridSkeleton />
         </SkeletonRegion>
       ) : items.length === 0 ? (
         <Card className="p-4">
           <EmptyState
             icon={<Users />}
-            title="No team members yet"
+            title={debounced || levelId || branchId || crewType || departmentId || status ? "No crew match these filters" : "No crew yet"}
             description={
-              debounced || designationId || departmentId || status
+              debounced || levelId || branchId || crewType || departmentId || status
                 ? "Try different filters or search terms."
                 : "Add your crew to start allocating them to projects."
             }
             action={
               can(user, "employees.create") ? (
                 <Button size="sm" onClick={() => setCreateOpen(true)}>
-                  <Plus className="h-3.5 w-3.5" /> Add team member
+                  <Plus className="h-3.5 w-3.5" /> Add crew member
                 </Button>
               ) : null
             }
@@ -213,7 +258,8 @@ export default function TeamPage() {
                       <DropdownMenuTrigger asChild>
                         <button
                           type="button"
-                          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 opacity-0 transition-opacity hover:bg-slate-100 hover:text-slate-700 group-hover:opacity-100"
+                          aria-label={`Actions for ${employee.name}`}
+                          className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 opacity-0 transition-opacity hover:bg-slate-100 hover:text-slate-700 focus-visible:opacity-100 group-hover:opacity-100"
                         >
                           <MoreHorizontal className="h-4 w-4" />
                         </button>
@@ -224,7 +270,7 @@ export default function TeamPage() {
                         </DropdownMenuItem>
                         {can(user, "employees.update") ? (
                           <DropdownMenuItem onSelect={() => setEditTarget(employee.id)}>
-                            <Pencil className="h-4 w-4" /> Edit team member
+                            <Pencil className="h-4 w-4" /> Edit crew member
                           </DropdownMenuItem>
                         ) : null}
                       </DropdownMenuContent>
@@ -234,6 +280,16 @@ export default function TeamPage() {
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     <RoleChip name={employee.designationName} color={employee.designationColor} />
                     <EmployeeStatusBadge status={employee.status} />
+                    {employee.crewType !== "staff" ? (
+                      <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 ring-1 ring-inset ring-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-400/30">
+                        {CREW_TYPE_LABELS[employee.crewType]}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="mt-1 truncate text-[11px] text-slate-500">
+                    {employee.departmentName}
+                    {employee.branchName ? ` · ${employee.branchName}` : " · No branch"}
+                    {employee.levelName ? ` · ${employee.levelName}` : ""}
                   </div>
                 </div>
               </div>
@@ -306,7 +362,7 @@ export default function TeamPage() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent size="lg">
           <DialogHeader>
-            <DialogTitle>Add team member</DialogTitle>
+            <DialogTitle>Add crew member</DialogTitle>
             <DialogDescription>Create a personnel profile that can be allocated to projects.</DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -314,7 +370,7 @@ export default function TeamPage() {
               onCancel={() => setCreateOpen(false)}
               onSuccess={() => {
                 setCreateOpen(false);
-                toast.success("Team member added.");
+                toast.success("Crew member added.");
                 queryClient.invalidateQueries({ queryKey: ["employees"] });
               }}
             />
@@ -325,8 +381,8 @@ export default function TeamPage() {
       <Dialog open={!!editTarget} onOpenChange={(open) => !open && setEditTarget(null)}>
         <DialogContent size="lg">
           <DialogHeader>
-            <DialogTitle>Edit team member</DialogTitle>
-            <DialogDescription>Update role, capacity, skills and contact details.</DialogDescription>
+            <DialogTitle>Edit crew member</DialogTitle>
+            <DialogDescription>Update department, branch, job title, capacity, skills and contact details.</DialogDescription>
           </DialogHeader>
           <DialogBody>
             {editTarget ? (
@@ -335,7 +391,7 @@ export default function TeamPage() {
                 onCancel={() => setEditTarget(null)}
                 onSuccess={() => {
                   setEditTarget(null);
-                  toast.success("Team profile updated.");
+                  toast.success("Crew profile updated.");
                   queryClient.invalidateQueries({ queryKey: ["employees"] });
                   queryClient.invalidateQueries({ queryKey: ["employee", editTarget] });
                 }}

@@ -22,7 +22,7 @@ const STEPS = [
     title: "Add your crew",
     body: "Create a profile for each crew member. Pick their department and designation so the calendar groups them correctly.",
     href: "/team?new=1",
-    action: "Add team member",
+    action: "Add crew member",
     icon: Users,
     accent: "bg-emerald-50 text-emerald-700 ring-emerald-100",
   },
@@ -80,7 +80,7 @@ const ROLES = [
   },
   {
     name: "Production Coordinator",
-    note: "Keeps the schedule and team availability up to date.",
+    note: "Keeps the schedule and crew availability up to date.",
     className: "border-teal-200 bg-teal-50 text-teal-800",
   },
   {
@@ -114,7 +114,7 @@ export default function GuidePage() {
           </span>
           <div>
             <p className="text-sm font-semibold text-slate-900">Set up in three steps</p>
-            <p className="text-[11px] text-slate-500">Takes about five minutes with your team list to hand.</p>
+            <p className="text-[11px] text-slate-500">Takes about five minutes with your crew list to hand.</p>
           </div>
         </div>
         <div className="grid gap-3 p-4 md:grid-cols-3">
@@ -175,7 +175,7 @@ export default function GuidePage() {
             ))}
           </div>
           <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-            Team members do not sign in. Logins are for the <strong>Super Admin</strong> (access control and
+            Crew members do not sign in. Logins are for the <strong>Super Admin</strong> (access control and
             settings), <strong>Heads of Department</strong> (crew, projects, allocations and replacements) and{" "}
             <strong>Higher Authorities</strong> (read-only monitoring).
           </p>

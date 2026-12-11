@@ -5,6 +5,7 @@ import {
   PROJECT_STATUSES,
   PROJECT_TYPES,
   CHANGE_TYPES,
+  CREW_TYPES,
   DOCUMENT_TYPES,
 } from "@/lib/constants";
 
@@ -23,6 +24,25 @@ const nullableText = (max = 4000) =>
 const optionalDate = dateOnly
   .nullish()
   .transform((value) => (value === "" || value === undefined ? null : value));
+
+/**
+ * A link to the scan in OneDrive or SharePoint. Only https links are accepted, so nothing like
+ * javascript: or file: can be stored and later opened from the app.
+ */
+export const documentLink = z
+  .string()
+  .trim()
+  .max(1000)
+  .nullish()
+  .transform((value) => (value ? value : null))
+  .refine((value) => {
+    if (!value) return true;
+    try {
+      return new URL(value).protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Paste the full https:// link from OneDrive.");
 
 export const idSchema = z.string().uuid();
 export const idParam = z.object({ id: idSchema });
@@ -79,6 +99,8 @@ export const employeeCreateSchema = z.object({
   phone: nullableText(40),
   designationId: idSchema,
   departmentId: idSchema,
+  branchId: z.string({ error: "Choose a branch." }).uuid("Choose a branch."),
+  crewType: z.enum(CREW_TYPES as [string, ...string[]]).default("staff"),
   status: z.enum(["active", "on_leave", "inactive"]).default("active"),
   employmentType: z.enum(["full_time", "part_time", "contract", "freelance"]).default("full_time"),
   weeklyCapacityHours: z.coerce.number().int().min(0).max(168).default(40),
@@ -115,7 +137,7 @@ export const availabilityCreateSchema = z
 const documentBaseSchema = z.object({
   type: z.enum(DOCUMENT_TYPES as [string, ...string[]]),
   title: nullableText(160),
-  number: nullableText(80),
+  link: documentLink,
   issuedOn: optionalDate,
   expiresOn: optionalDate,
   notes: nullableText(1000),
@@ -360,6 +382,9 @@ export const calendarQuerySchema = z.object({
 
 /* ------------------------------- Admin -------------------------------- */
 
+/** null = all departments / branches; a list = only those (at least one). */
+const scopeList = z.array(idSchema).min(1, "Pick at least one, or choose All.").max(100).nullable();
+
 export const userCreateSchema = z.object({
   name: z.string().trim().min(2).max(160),
   email: z.email(),
@@ -368,6 +393,8 @@ export const userCreateSchema = z.object({
   employeeId: idSchema.nullish(),
   isActive: z.boolean().default(true),
   requireChange: z.boolean().default(true),
+  departmentIds: scopeList.default(null),
+  branchIds: scopeList.default(null),
 });
 
 export const userUpdateSchema = z.object({
@@ -375,6 +402,8 @@ export const userUpdateSchema = z.object({
   roleId: idSchema.optional(),
   employeeId: idSchema.nullish(),
   isActive: z.boolean().optional(),
+  departmentIds: scopeList.optional(),
+  branchIds: scopeList.optional(),
 });
 
 export const rolePermissionsSchema = z.object({
@@ -394,6 +423,57 @@ export const designationSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   description: nullableText(500),
   isManagerial: z.boolean().default(false),
+  departmentId: idSchema.nullish(),
+  levelId: idSchema.nullish(),
+});
+
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Pick a colour.");
+
+export const branchSchema = z.object({
+  name: z.string().trim().min(2, "Enter a branch name.").max(120),
+  code: z.string().trim().min(2, "Enter a short code, e.g. KSA.").max(16),
+  country: nullableText(80),
+  timezone: z.string().trim().min(1).max(64).default("Asia/Dubai"),
+  color: hexColor.default("#0ea5e9"),
+  isActive: z.boolean().default(true),
+});
+
+export const levelSchema = z.object({
+  name: z.string().trim().min(2, "Enter a level name.").max(80),
+  color: hexColor.default("#64748b"),
+  description: nullableText(500),
+});
+
+export const levelOrderSchema = z.object({ orderedIds: z.array(idSchema).min(1).max(100) });
+
+const optionalDays = z.coerce.number().int().min(1).max(3650).nullish().transform((value) => value ?? null);
+
+export const visaTypeSchema = z.object({
+  name: z.string().trim().min(2, "Enter a visa name.").max(120),
+  country: nullableText(80),
+  validityDays: optionalDays,
+  maxStayDays: optionalDays,
+  entries: z.enum(["single", "multiple"]).default("multiple"),
+  alertDays: z.coerce.number().int().min(1).max(365).default(30),
+  notes: nullableText(1000),
+  isActive: z.boolean().default(true),
+});
+
+const visaBaseSchema = z.object({
+  visaTypeId: idSchema,
+  issuedOn: optionalDate,
+  expiresOn: optionalDate,
+  reEntryExpiresOn: optionalDate,
+  link: documentLink,
+  notes: nullableText(1000),
+});
+export const visaCreateSchema = visaBaseSchema.refine(issuedBeforeExpiry, {
+  message: "Expiry must be on or after the issue date.",
+  path: ["expiresOn"],
+});
+export const visaUpdateSchema = visaBaseSchema.partial().refine(issuedBeforeExpiry, {
+  message: "Expiry must be on or after the issue date.",
+  path: ["expiresOn"],
 });
 
 export const skillSchema = z.object({
@@ -437,6 +517,9 @@ export const employeeFilterSchema = z.object({
   q: z.string().trim().max(120).optional(),
   departmentId: idSchema.optional(),
   designationId: idSchema.optional(),
+  branchId: idSchema.optional(),
+  levelId: idSchema.optional(),
+  crewType: z.enum(CREW_TYPES as [string, ...string[]]).optional(),
   status: z.string().optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(100),

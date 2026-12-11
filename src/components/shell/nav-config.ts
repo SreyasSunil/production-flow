@@ -59,7 +59,7 @@ export const NAV_SECTIONS: NavSection[] = [
       },
       {
         href: "/team",
-        label: "Team",
+        label: "Crew",
         icon: Users,
         permission: "employees.view",
         description: "Everyone you schedule, from managers to technicians.",

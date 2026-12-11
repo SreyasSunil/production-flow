@@ -32,10 +32,10 @@ export const PERMISSIONS: PermissionDefinition[] = [
     description: "Allocate personnel despite blocking conflicts, with a written justification.",
   },
 
-  { key: "employees.view", name: "View team", group: "People" },
-  { key: "employees.create", name: "Add team members", group: "People" },
-  { key: "employees.update", name: "Edit team members", group: "People" },
-  { key: "employees.delete", name: "Deactivate team members", group: "People" },
+  { key: "employees.view", name: "View crew", group: "People" },
+  { key: "employees.create", name: "Add crew members", group: "People" },
+  { key: "employees.update", name: "Edit crew members", group: "People" },
+  { key: "employees.delete", name: "Deactivate crew members", group: "People" },
   {
     key: "employees.view_sensitive",
     name: "View ID, visa and passport numbers",

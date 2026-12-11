@@ -54,7 +54,7 @@ export async function detectConflicts(
       {
         type: "inactive_employee",
         severity: "error",
-        message: "Team member not found.",
+        message: "Crew member not found.",
       },
     ];
   }

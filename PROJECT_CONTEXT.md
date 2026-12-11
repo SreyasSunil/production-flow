@@ -2,7 +2,7 @@
 
 > Living document. Update this file after every material change. It is the single source of truth for architecture, data model, implementation status, verification results and build notes.
 
-**Last updated:** 2026-12-11 (2.0.0 — CrewFlow rename, environments, password controls)
+**Last updated:** 2026-12-11 (2.1.0 — branches, levels, visas and crew scope)
 
 ---
 
@@ -10,7 +10,7 @@
 
 **CrewFlow** (formerly ProductionFlow) is a crew scheduling and management app. It started as a scheduling calendar for production teams (Project Manager, Production Manager, Production Coordinator, Project Coordinator) and is growing into org-wide crew scheduling.
 
-**Roadmap:** **M1 (2.0.0, done)** rename, Local/Demo/Live environments, first-run setup, admin password reset, My profile. **M2** branches, departments, crew records with passport/visa *dates* and a OneDrive link (no files or numbers stored), admin-defined visa rules with expiry alerts, multi-company. **M3** customisable legends (base, per-job, country day counters) and a crew status board. **M4** demo data and spreadsheet import.
+**Roadmap:** **M1 (2.0.0, done)** rename, Local/Demo/Live environments, first-run setup, admin password reset, My profile. **M2 (2.1.0, done)** branches, hierarchy levels, department job titles, crew types, documents and visas as *dates* plus a OneDrive link (no files or numbers stored), admin-defined visa types with expiry alerts, per-login department and branch scope. CrewFlow serves one organisation (multi-company dropped). **M3** customisable legends (base, per-job, country day counters) and a crew status board. **M4** demo data and spreadsheet import.
 
 **Core mission (priority order):**
 
@@ -103,23 +103,23 @@ Supporting modules:
 
 **Dialect:** PostgreSQL. **Driver:** embedded PGlite (`./data/crewflow`) by default, `pg` when `DATABASE_URL` is set. Same schema, migration and triggers for both.
 
-- Migrations: `drizzle/0000_exotic_deadpool.sql`, `drizzle/0001_pm_profile_documents_assets.sql`, `drizzle/0002_user_password_controls.sql`
+- Migrations: `drizzle/0000_exotic_deadpool.sql`, `drizzle/0001_pm_profile_documents_assets.sql`, `drizzle/0002_user_password_controls.sql`, `drizzle/0003_crew_records_and_visas.sql`, `drizzle/0004_drop_document_numbers.sql`
 - Runner: `scripts/migrate.ts` (`npm run db:migrate`)
-- Seed: `scripts/seed.ts` (`npm run db:seed`) — empty workspace bootstrap only (roles, four production designations, admin login, defaults; no projects, people or assignments)
+- Seed: `scripts/seed.ts` (`npm run db:seed`) — empty workspace bootstrap only (roles, a UAE branch, five hierarchy levels, four job titles, admin login, defaults; no projects, people or assignments)
 - Reset: `scripts/reset.ts` (`npm run db:reset`, `--no-seed` supported)
 - Setup: `npm run setup` = migrate + seed
 
-### Tables (24)
+### Tables (30)
 
 1. `roles` — RBAC roles (key, name, rank, system flag)
 2. `permissions` — atomic permission catalog
 3. `role_permissions` — role ↔ permission
-4. `users` — login accounts, optional team link; `must_change_password` (temporary password set by an admin or seed) and `password_changed_at`
+4. `users` — login accounts, optional crew link; `must_change_password` (temporary password set by an admin or seed) and `password_changed_at`; `all_departments` / `all_branches` (crew scope, default true)
 5. `sessions` — hashed session tokens, expiry, IP/UA
 6. `departments` — operational groups
-7. `designations` — job titles (category, managerial flag)
+7. `designations` — job titles (category, managerial flag, optional department — null means shared — and hierarchy level). A name is unique within its department, and among shared titles
 8. `skills` — capability catalog
-9. `employees` — team profiles (status, capacity, timezone, colour, nationality, date of birth, emergency contact)
+9. `employees` — crew profiles (status, capacity, timezone, colour, nationality, date of birth, emergency contact, branch, crew type: staff / freelancer / mission visa / other)
 10. `employee_skills` — team skill with level / experience
 11. `employee_availability` — leave, travel, training, unavailable windows
 12. `clients`
@@ -133,8 +133,14 @@ Supporting modules:
 20. `notifications` — per-user notifications
 21. `settings` — JSONB key/value workspace + user settings
 22. `saved_calendar_views` — personal calendar configurations
-23. `employee_documents` — Emirates ID, visa, passport, labour card, licences and certificates with issue/expiry dates
+23. `employee_documents` — Emirates ID, passport, labour card, licences and certificates: issue/expiry dates and a OneDrive link only (the `number` column was dropped in 0004)
 24. `employee_assets` — company assets issued to a person (issued/returned dates, condition)
+25. `branches` — offices / countries (name, code, country, time zone, colour, active). Migration 0003 creates "Main branch" only when crew already exist and moves them into it
+26. `crew_levels` — admin-defined hierarchy (name, rank: lower is more senior). 0003 adds Director, Head, Supervisor, Coordinator, Crew
+27. `visa_types` — admin visa rules (country, validity days, max stay, single/multiple entry, alert days, active)
+28. `employee_visas` — visas a person holds (issued, expires, re-entry deadline, OneDrive link, notes)
+29. `user_departments` — departments a scoped login looks after
+30. `user_branches` — branches a scoped login looks after
 
 ### Immutability
 
@@ -198,8 +204,8 @@ Permission catalog: `src/lib/permissions.ts` (7 groups, 27 keys). Only admins si
 | Head of Department (`hod`) | The whole workflow: crew profiles, documents and assets, projects, allocations, replacements, conflict overrides, availability, history, analytics and exports. No access control |
 | Higher Authority | Read-only monitoring: projects, schedule, team, history, analytics and exports. Document numbers are masked |
 
-- All three roles are department-wide (they see every project).
-- `employees.view_sensitive` controls whether Emirates ID / visa / passport numbers are shown in full; without it they appear as `•••• 1234`. Numbers are never written to the audit log.
+- All three roles see every project. **Crew scope** (2.1.0): each login looks after "All" or a chosen list of departments and branches (Administration → Users). Super Admin always sees everything. Scope is enforced on the server (`src/server/scope.ts`): crew lists, profiles, documents, assets, visas, availability, allocations, lookups, search and the calendar only include crew in scope, and out-of-scope crew answer "Crew member not found."
+- `employees.view_sensitive` controls whether OneDrive links on documents and visas are shown; without it the link is hidden ("File link hidden for your role"). Links are never written to the audit log. Document and visa numbers are not stored at all.
 - Retired roles (management, project/production manager, production/project coordinator) are removed on migrate. The four job titles still exist as **designations** for team members.
 
 ---
@@ -263,7 +269,7 @@ The first admin is never a hard-coded account:
 
 ```bash
 npx tsc --noEmit     # clean
-npm test             # 48 tests / 8 files, all passing
+npm test             # 56 tests / 9 files, all passing
 npm run build        # production build succeeds
 ```
 
@@ -273,7 +279,8 @@ Test files (`tests/`):
 - `authorization.test.ts` (12) — exactly three login roles, full super-admin catalog, `admin.*` kept to Super Admin, HOD runs the whole workflow, Higher Authority read-only with masked document numbers, department-wide roles, unique keys, project scoping, staffed vs managerial access, unknown project.
 - `assignment-history.test.ts` (5) — event per mutation with original values retained, conflict block + authorized override, override permission rejection, DB-level immutability for both history tables.
 - `team-and-analytics.test.ts` (4) — analytics month buckets span the selected window; deactivation refused while upcoming bookings exist and allowed once they are cancelled; inactive people with bookings in range still appear on the calendar.
-- `employee-records.test.ts` (4) — document expiry classification, number masking and audit redaction, department expiry list (active people only, soonest first), asset return auditing and date validation.
+- `employee-records.test.ts` (4) — document expiry classification, OneDrive link hiding and audit redaction, department expiry list (active people only, soonest first), asset return auditing and date validation.
+- `crew-records.test.ts` (8) — branch and department scope on crew lists, out-of-scope crew treated as not found, visa due date (expiry vs re-entry) and per-type alert window, expiry auto-filled from validity, expiring visas respect scope, links kept out of the audit log, in-use branch / visa type can't be deleted, level reorder sorts crew by seniority, job title uniqueness per department.
 - `roles-sync.test.ts` (1) — users on retired roles move to Higher Authority; re-running is safe.
 - `passwords-and-setup.test.ts` (9) — change own password (wrong current, reuse, other sessions revoked), admin reset (temporary flag, sessions revoked, no self-reset, password never in audit), new users must change password, first-run setup once only, environment parsing and Live config checks.
 - `env-guards.test.ts` (5) — seed/reset refuse on Live; Live refuses to start without a hosted database or with a placeholder secret; no built-in session secret on Live.
@@ -329,6 +336,19 @@ Session cookie: `pf_session` (httpOnly, sameSite=lax, secure in production, 30-d
 ## 13. Build Notes & Change Log
 
 Entries from 1.1.0 onward start with the app version (see Conventions).
+
+### 2.1.0 — 2026-12-11 — Branches, levels, visas and crew scope (M2)
+- **Team is now Crew** in the navigation, pages, dialogs and messages.
+- **Branches** (Administration → Crew setup): every crew member belongs to one. Branches with crew can only be switched off. A company with one branch has it picked automatically in the crew form.
+- **Hierarchy levels**: the admin adds levels and moves them up or down. Job titles sit on a level, and crew lists sort most senior first.
+- **Job titles per department**: a title belongs to one department or to all. The crew form only offers titles for the chosen department. Titles can now be edited (Administration → Departments & titles).
+- **Crew type**: staff, freelancer, mission visa or other, shown on cards and filterable.
+- **Visas**: admin-defined visa types (country, validity, max stay, single or multiple entry, warning days). A crew member can hold several visas with issue, expiry and re-entry dates and a OneDrive link; a blank expiry is filled from the type's validity. The new Visas tab, a profile banner and a "Visas needing attention" card on the Crew page warn before the expiry or re-entry deadline, whichever comes first.
+- **Documents keep only dates and a OneDrive link.** Document numbers were removed and the column dropped (migration 0004). New visas go on the Visas tab; old visa documents stay readable and editable.
+- **Crew scope per login**: admins choose which departments and branches each login looks after (or All). Enforced on the server for crew, documents, visas, assets, availability, allocations, lookups, search and the calendar. Existing logins default to All.
+- New API: `/api/admin/branches`, `/api/admin/levels` (+ `/order`), `/api/admin/visa-types`, `/api/employees/[id]/visas`, `/api/visas/[id]`, `/api/visas/expiring`. Crew list filters: `branchId`, `levelId`, `crewType`.
+- Migrations `0003_crew_records_and_visas.sql` and `0004_drop_document_numbers.sql` run on the next start (the app migrates itself on boot).
+- Tests: 56 across 9 files (new `crew-records.test.ts`).
 
 ### 2.0.0 — 2026-12-11 — CrewFlow: rename, environments and password controls (M1)
 - Renamed ProductionFlow to **CrewFlow** everywhere (app name, manifest, exports, ICS ids, package name); no company branding in the product. Existing local databases keep working: set `PGLITE_DATA_DIR` to the old directory.
@@ -417,4 +437,6 @@ Entries from 1.1.0 onward start with the app version (see Conventions).
 - **No realtime collaboration.** TanStack Query refetches; multi-user edits rely on `version` optimistic checks.
 - **Notifications are in-app only** (no email/SMS transport configured).
 - **PGlite is local only.** Demo and Live require managed PostgreSQL (`DATABASE_URL`); run `npm run db:migrate` during release.
+- **Crew scope doesn't cover everything yet.** Analytics, the overview numbers, exports and project staffing lists still count all crew. Scope covers crew records, visas, documents, assets, availability, allocations, lookups, search and the calendar.
+- Crew don't sign in (planned for a later milestone).
 - Possible next work: email digests, calendar two-way sync, editable project staffing templates, richer audit diff viewer, e2e Playwright coverage.

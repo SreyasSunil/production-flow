@@ -43,13 +43,14 @@ import { AssignmentForm } from "@/components/forms/assignment-form";
 import { AvailabilityForm } from "@/components/forms/availability-form";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { DocumentsPanel, documentName } from "@/components/team/documents-panel";
+import { VisasPanel } from "@/components/team/visas-panel";
 import { AssetsPanel } from "@/components/team/assets-panel";
 import { useEmployee } from "@/lib/queries";
 import { apiFetch, ApiError, queryKeys } from "@/lib/client";
 import { useSession } from "@/components/shell/session";
 import { can } from "@/components/shell/nav-config";
 import { formatDate, formatRange } from "@/lib/dates";
-import { AVAILABILITY_TYPE_LABELS, EMPLOYMENT_TYPE_LABELS } from "@/lib/constants";
+import { AVAILABILITY_TYPE_LABELS, CREW_TYPE_LABELS, EMPLOYMENT_TYPE_LABELS } from "@/lib/constants";
 import type { AssignmentRow, AvailabilityRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -60,7 +61,10 @@ export default function TeamDetailPage() {
   const user = useSession();
   const queryClient = useQueryClient();
   const { data: employee, isLoading, isError, refetch } = useEmployee(id);
-  const [tab, setTab] = React.useState("schedule");
+  // ?tab=visas lets the "Visas needing attention" list open the right tab directly.
+  const [tab, setTab] = React.useState(() =>
+    typeof window !== "undefined" ? (new URLSearchParams(window.location.search).get("tab") ?? "schedule") : "schedule",
+  );
   const [editOpen, setEditOpen] = React.useState(false);
   const [assignOpen, setAssignOpen] = React.useState(false);
   const [editAssignment, setEditAssignment] = React.useState<AssignmentRow | null>(null);
@@ -80,7 +84,7 @@ export default function TeamDetailPage() {
 
   if (isLoading) {
     return (
-      <SkeletonRegion label="Loading team member">
+      <SkeletonRegion label="Loading crew member">
         <DetailSkeleton />
       </SkeletonRegion>
     );
@@ -90,14 +94,14 @@ export default function TeamDetailPage() {
     return (
       <Card className="p-6">
         <div className="flex items-center justify-between">
-          <p className="text-sm text-rose-600">This team profile could not be loaded.</p>
+          <p className="text-sm text-rose-600">This crew profile couldn't be loaded. It may have been removed, or it's outside the departments and branches you look after.</p>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => refetch()}>
               Retry
             </Button>
             <Link href="/team">
               <Button variant="outline" size="sm">
-                Back to team
+                Back to crew
               </Button>
             </Link>
           </div>
@@ -111,6 +115,7 @@ export default function TeamDetailPage() {
   const upcoming = active.filter((assignment) => assignment.startDate > today);
   const current = active.filter((assignment) => assignment.startDate <= today && assignment.endDate >= today);
   const attention = employee.documents.filter((doc) => doc.status === "expired" || doc.status === "expiring");
+  const visaAttention = employee.visas.filter((visa) => visa.status === "expired" || visa.status === "expiring");
   const assetsInHand = employee.assets.filter((asset) => !asset.returnedOn).length;
 
   return (
@@ -119,7 +124,7 @@ export default function TeamDetailPage() {
         href="/team"
         className="inline-flex w-fit items-center gap-1 text-[11px] font-medium text-slate-500 transition-colors hover:text-slate-800"
       >
-        <ArrowLeft className="h-3 w-3" /> All team members
+        <ArrowLeft className="h-3 w-3" /> All crew
       </Link>
 
       <PageHeader
@@ -128,7 +133,7 @@ export default function TeamDetailPage() {
             <span className="font-mono text-[11px] text-slate-400">{employee.employeeCode}</span>
             <EmployeeStatusBadge status={employee.status} />
             <span className="normal-case tracking-normal text-slate-400">
-              {EMPLOYMENT_TYPE_LABELS[employee.employmentType] ?? employee.employmentType}
+              {CREW_TYPE_LABELS[employee.crewType]} · {EMPLOYMENT_TYPE_LABELS[employee.employmentType] ?? employee.employmentType}
             </span>
           </span>
         }
@@ -141,7 +146,11 @@ export default function TeamDetailPage() {
         description={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <RoleChip name={employee.designationName} color={employee.designationColor} />
-            <span>{employee.departmentName}</span>
+            <span>
+              {employee.departmentName}
+              {employee.branchName ? ` · ${employee.branchName}` : ""}
+              {employee.levelName ? ` · ${employee.levelName}` : ""}
+            </span>
             {employee.location ? (
               <span className="inline-flex items-center gap-1">
                 <MapPin className="h-3 w-3" /> {employee.location}
@@ -177,6 +186,31 @@ export default function TeamDetailPage() {
           </>
         }
       />
+
+      {visaAttention.length ? (
+        <button
+          type="button"
+          onClick={() => setTab("visas")}
+          className={cn(
+            "flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-left text-[12px]",
+            visaAttention.some((visa) => visa.status === "expired")
+              ? "border-rose-200 bg-rose-50 text-rose-800"
+              : "border-amber-200 bg-amber-50 text-amber-800",
+          )}
+        >
+          <Plane className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            {visaAttention
+              .map((visa) => {
+                const what = visa.dueKind === "re_entry" ? `${visa.visaTypeName} re-entry` : visa.visaTypeName;
+                return visa.status === "expired"
+                  ? `${what} has passed`
+                  : `${what} due in ${visa.daysToExpiry} day${visa.daysToExpiry === 1 ? "" : "s"}`;
+              })
+              .join(" · ")}
+          </span>
+        </button>
+      ) : null}
 
       {attention.length ? (
         <button
@@ -243,6 +277,14 @@ export default function TeamDetailPage() {
             <TabsTrigger value="schedule">Schedule</TabsTrigger>
             <TabsTrigger value="availability">Availability</TabsTrigger>
             <TabsTrigger value="profile">Profile</TabsTrigger>
+            <TabsTrigger value="visas">
+              Visas
+              {visaAttention.length ? (
+                <span className="ml-1 rounded-full bg-rose-500 px-1.5 text-[9px] font-bold text-white">
+                  {visaAttention.length}
+                </span>
+              ) : null}
+            </TabsTrigger>
             <TabsTrigger value="documents">
               Documents
               {attention.length ? (
@@ -276,7 +318,7 @@ export default function TeamDetailPage() {
                 showProject
                 onEdit={can(user, "assignments.update") ? (assignment) => setEditAssignment(assignment) : undefined}
                 emptyTitle="Not allocated to any project"
-                emptyDescription="Schedule this team member on a project to start building their calendar."
+                emptyDescription="Schedule this crew member on a project to start building their calendar."
                 emptyAction={
                   can(user, "assignments.create") ? (
                     <Button size="sm" onClick={() => setAssignOpen(true)}>
@@ -338,7 +380,7 @@ export default function TeamDetailPage() {
                   compact
                   icon={<Plane />}
                   title="No unavailability recorded"
-                  description="Record leave, training or travel so the conflict engine can protect this team member."
+                  description="Record leave, training or travel so the conflict engine can protect this crew member."
                 />
               ) : (
                 <div className="flex flex-col divide-y divide-slate-100">
@@ -388,6 +430,15 @@ export default function TeamDetailPage() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="visas">
+          <VisasPanel
+            employeeId={employee.id}
+            visas={employee.visas}
+            canEdit={can(user, "employees.update")}
+            isAdmin={can(user, "admin.taxonomy")}
+          />
+        </TabsContent>
+
         <TabsContent value="documents">
           <DocumentsPanel
             employeeId={employee.id}
@@ -404,7 +455,7 @@ export default function TeamDetailPage() {
           <Card>
             <CardHeader>
               <CardTitle>Assignment history</CardTitle>
-              <CardDescription>Every scheduling change involving this team member</CardDescription>
+              <CardDescription>Every scheduling change involving this crew member</CardDescription>
             </CardHeader>
             <CardContent>
               <HistoryTimeline items={employee.history} />
@@ -440,7 +491,7 @@ export default function TeamDetailPage() {
                 <div>
                   <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Remarks</div>
                   <p className="whitespace-pre-line text-[13px] leading-relaxed text-slate-600">
-                    {employee.notes || "No remarks for this team member."}
+                    {employee.notes || "No remarks for this crew member."}
                   </p>
                 </div>
                 <div>
@@ -502,7 +553,7 @@ export default function TeamDetailPage() {
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent size="lg">
           <DialogHeader>
-            <DialogTitle>Edit team member</DialogTitle>
+            <DialogTitle>Edit crew member</DialogTitle>
             <DialogDescription>Update role, capacity, skills and contact details.</DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -536,7 +587,7 @@ export default function TeamDetailPage() {
               onCancel={() => setAssignOpen(false)}
               onSuccess={() => {
                 setAssignOpen(false);
-                toast.success("Team member scheduled.");
+                toast.success("Crew member scheduled.");
                 queryClient.invalidateQueries({ queryKey: ["assignments"] });
                 queryClient.invalidateQueries({ queryKey: ["calendar"] });
                 queryClient.invalidateQueries({ queryKey: ["history"] });
@@ -581,7 +632,7 @@ export default function TeamDetailPage() {
           <DialogHeader>
             <DialogTitle>Record unavailability</DialogTitle>
             <DialogDescription>
-              Blocked dates are surfaced as conflicts whenever this team member overlaps a project.
+              Blocked dates are surfaced as conflicts whenever this crew member overlaps a project.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -609,7 +660,7 @@ export default function TeamDetailPage() {
             ? `${AVAILABILITY_TYPE_LABELS[deleteAvailability.type] ?? deleteAvailability.type} from ${formatRange(
                 deleteAvailability.startDate,
                 deleteAvailability.endDate,
-              )} will be deleted. The team member becomes available again for those dates.`
+              )} will be deleted. The crew member becomes available again for those dates.`
             : undefined
         }
         confirmLabel="Remove block"

@@ -93,7 +93,7 @@ export default function SettingsPage() {
                 </div>
               ))}
               <p className="mt-1 rounded-lg bg-slate-50 px-2.5 py-2 text-[10px] leading-relaxed text-slate-500">
-                Tip: press <Command className="inline h-3 w-3" /> K anywhere to jump to a project, team member or
+                Tip: press <Command className="inline h-3 w-3" /> K anywhere to jump to a project, crew member or
                 page.
               </p>
             </CardContent>
@@ -152,12 +152,12 @@ function NotificationsCard({ settings }: { settings: SettingsPayload }) {
     {
       key: "assignmentChanges",
       title: "Assignment changes",
-      description: "Notify me whenever team members are added, replaced or rescheduled.",
+      description: "Notify me whenever crew members are added, replaced or rescheduled.",
     },
     {
       key: "dailyDigest",
       title: "Daily digest",
-      description: "A morning summary of projects starting and team availability.",
+      description: "A morning summary of projects starting and crew availability.",
     },
   ];
 
@@ -296,7 +296,7 @@ function WorkspaceCard({ settings }: { settings: SettingsPayload }) {
               </Select>
             </Field>
           </div>
-          <Field label="Working days" hint="Days counted toward team capacity and utilisation.">
+          <Field label="Working days" hint="Days counted toward crew capacity and utilisation.">
             <div className="flex flex-wrap gap-1.5">
               {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, index) => {
                 const value = index + 1;

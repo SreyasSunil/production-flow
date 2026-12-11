@@ -50,7 +50,7 @@ export default function OverviewPage() {
             </Link>
             <Link href="/assignments?new=1">
               <Button size="sm">
-                <Activity className="h-3.5 w-3.5" /> Schedule team
+                <Activity className="h-3.5 w-3.5" /> Schedule crew
               </Button>
             </Link>
           </>
@@ -97,7 +97,7 @@ function OverviewBody({ data }: { data: OverviewStats }) {
           accent="rose"
         />
         <StatCard
-          label="Team booked today"
+          label="Crew booked today"
           value={kpis.bookedToday}
           hint={`${utilisation}% of ${kpis.totalPeople} people deployed`}
           icon={<UsersRound />}
@@ -118,7 +118,7 @@ function OverviewBody({ data }: { data: OverviewStats }) {
           accent={kpis.openPositions ? "amber" : "emerald"}
         />
         <StatCard
-          label="Available team"
+          label="Available crew"
           value={kpis.availablePeople}
           hint={`${kpis.totalPeople} people in the roster`}
           icon={<UserRound />}
@@ -131,7 +131,7 @@ function OverviewBody({ data }: { data: OverviewStats }) {
           <CardHeader className="flex-row items-center justify-between">
             <div>
               <CardTitle>Project volume</CardTitle>
-              <CardDescription>Projects and team assignments by month</CardDescription>
+              <CardDescription>Projects and crew assignments by month</CardDescription>
             </div>
             <Link href="/analytics" className="text-[11px] font-medium text-indigo-600 hover:text-indigo-700">
               Open analytics →

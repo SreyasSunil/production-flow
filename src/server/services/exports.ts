@@ -68,7 +68,7 @@ export async function assignmentsExport(db: AppDatabase, user: AuthUser): Promis
         "Project code",
         "Project",
         "Team code",
-        "Team member",
+        "Crew member",
         "Designation",
         "Department",
         "Start",

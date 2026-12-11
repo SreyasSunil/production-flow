@@ -10,6 +10,8 @@ import {
   rolePermissions,
   roles,
   sessions,
+  userBranches,
+  userDepartments,
   users,
 } from "@/server/db/schema";
 import { UnauthorizedError, ForbiddenError } from "@/lib/errors";
@@ -20,6 +22,9 @@ export const SESSION_COOKIE = "pf_session";
 const SESSION_TTL_DAYS = 30;
 
 export { hashPassword, verifyPassword } from "@/lib/password";
+
+/** Departments and branches a login may see and edit; null = all. See src/server/scope.ts. */
+export type CrewScope = { departmentIds: string[] | null; branchIds: string[] | null };
 
 export type AuthUser = {
   id: string;
@@ -35,6 +40,7 @@ export type AuthUser = {
   avatarColor: string;
   isGlobal: boolean;
   mustChangePassword: boolean;
+  crewScope: CrewScope;
 };
 
 /* ------------------------------------------------------------------ */
@@ -118,6 +124,8 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
       name: users.name,
       isActive: users.isActive,
       mustChangePassword: users.mustChangePassword,
+      allDepartments: users.allDepartments,
+      allBranches: users.allBranches,
       roleId: roles.id,
       roleKey: roles.key,
       roleName: roles.name,
@@ -154,6 +162,17 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   const employeeName =
     row.employeeFirst && row.employeeLast ? `${row.employeeFirst} ${row.employeeLast}` : null;
 
+  // Super Admin always sees all crew, whatever is stored for the account.
+  const isSuperAdmin = row.roleKey === "super_admin";
+  const [departmentRows, branchRows] = await Promise.all([
+    isSuperAdmin || row.allDepartments
+      ? null
+      : db.select({ id: userDepartments.departmentId }).from(userDepartments).where(eq(userDepartments.userId, row.id)),
+    isSuperAdmin || row.allBranches
+      ? null
+      : db.select({ id: userBranches.branchId }).from(userBranches).where(eq(userBranches.userId, row.id)),
+  ]);
+
   return {
     id: row.id,
     email: row.email,
@@ -168,6 +187,10 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
     avatarColor: row.employeeColor ?? "#4f46e5",
     isGlobal: isGlobalRole(row.roleKey),
     mustChangePassword: row.mustChangePassword,
+    crewScope: {
+      departmentIds: departmentRows ? departmentRows.map((item) => item.id) : null,
+      branchIds: branchRows ? branchRows.map((item) => item.id) : null,
+    },
   };
 });
 

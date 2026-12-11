@@ -9,6 +9,7 @@ import type {
   CalendarPayload,
   EmployeeDetail,
   ExpiringDocumentRow,
+  ExpiringVisaRow,
   EmployeeSummary,
   HistoryEvent,
   HistoryOptionsPayload,
@@ -75,6 +76,13 @@ export function useExpiringDocuments(days?: number) {
     queryKey: ["documents-expiring", days ?? "default"],
     queryFn: () =>
       apiFetch<{ days: number; items: ExpiringDocumentRow[] }>(`/api/documents/expiring${toQuery({ days })}`),
+  });
+}
+
+export function useExpiringVisas() {
+  return useQuery({
+    queryKey: ["visas-expiring"],
+    queryFn: () => apiFetch<{ items: ExpiringVisaRow[] }>("/api/visas/expiring"),
   });
 }
 

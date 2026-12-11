@@ -51,7 +51,7 @@ export async function recordAssignmentEvent(
 }
 
 /**
- * Notifies the assigned team member and the project owner. Conflict overrides
+ * Notifies the assigned crew member and the project owner. Conflict overrides
  * additionally alert workspace management.
  */
 export async function notifyAssignmentStakeholders(

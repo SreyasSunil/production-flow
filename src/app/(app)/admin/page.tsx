@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   KeyRound,
+  Pencil,
   Plus,
   Search,
   ShieldCheck,
@@ -39,6 +40,7 @@ import {
 } from "@/components/ui/layout-bits";
 import { UserForm } from "@/components/forms/user-form";
 import { ResetPasswordDialog } from "@/components/forms/reset-password-dialog";
+import { CrewSetupTab } from "@/components/admin/crew-setup-tab";
 import { ColorField } from "@/components/forms/form-utils";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { useAdmin, useAuditLogs } from "@/lib/queries";
@@ -99,7 +101,8 @@ export default function AdminPage() {
           <TabsList className="w-fit">
             <TabsTrigger value="users">Users</TabsTrigger>
             <TabsTrigger value="roles">Roles &amp; permissions</TabsTrigger>
-            <TabsTrigger value="taxonomy">Taxonomy</TabsTrigger>
+            <TabsTrigger value="crew-setup">Crew setup</TabsTrigger>
+            <TabsTrigger value="taxonomy">Departments &amp; titles</TabsTrigger>
             <TabsTrigger value="audit">Audit log</TabsTrigger>
           </TabsList>
 
@@ -108,6 +111,9 @@ export default function AdminPage() {
           </TabsContent>
           <TabsContent value="roles">
             <RolesTab roles={data.roles} catalog={data.permissionCatalog} />
+          </TabsContent>
+          <TabsContent value="crew-setup">
+            <CrewSetupTab data={data} editable={can(user, "admin.taxonomy")} />
           </TabsContent>
           <TabsContent value="taxonomy">
             <TaxonomyTab data={data} />
@@ -119,6 +125,13 @@ export default function AdminPage() {
       )}
     </div>
   );
+}
+
+/** "All departments", "Lighting" or "3 departments", short enough for a table cell. */
+function scopeSummary(ids: string[] | null, options: Array<{ id: string; name: string }>, noun: string) {
+  if (ids === null) return `All ${noun}`;
+  if (ids.length === 1) return options.find((option) => option.id === ids[0])?.name ?? `1 ${noun.slice(0, -1)}`;
+  return ids.length ? `${ids.length} ${noun}` : `No ${noun}`;
 }
 
 function UsersTab({ data }: { data: AdminPayload }) {
@@ -190,7 +203,8 @@ function UsersTab({ data }: { data: AdminPayload }) {
                 <tr>
                   <Th>User</Th>
                   <Th>Role</Th>
-                  <Th>Team link</Th>
+                  <Th>Looks after</Th>
+                  <Th>Crew link</Th>
                   <Th>Last login</Th>
                   <Th className="text-right">Status</Th>
                   {can(user, "admin.users") ? <Th className="w-[1%] text-right">Actions</Th> : null}
@@ -225,6 +239,12 @@ function UsersTab({ data }: { data: AdminPayload }) {
                     <Td>
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 ring-1 ring-inset ring-slate-200">
                         {row.roleName}
+                      </span>
+                    </Td>
+                    <Td>
+                      <span className="text-[11px] text-slate-500">
+                        {scopeSummary(row.departmentIds, data.departments, "departments")} ·{" "}
+                        {scopeSummary(row.branchIds, data.branches, "branches")}
                       </span>
                     </Td>
                     <Td>
@@ -266,7 +286,7 @@ function UsersTab({ data }: { data: AdminPayload }) {
                             size="icon-sm"
                             onClick={() => setEditTarget(row)}
                             aria-label={`Edit ${row.name}`}
-                            title="Edit role, team link or status"
+                            title="Edit role, crew link or status"
                           >
                             <UserCog className="h-3.5 w-3.5" />
                           </Button>
@@ -318,7 +338,7 @@ function UsersTab({ data }: { data: AdminPayload }) {
         <DialogContent size="md">
           <DialogHeader>
             <DialogTitle>Edit user</DialogTitle>
-            <DialogDescription>Change their role, team link or status. Use the key button to reset a password.</DialogDescription>
+            <DialogDescription>Change their role, crew link, departments and branches, or status. Use the key button to reset a password.</DialogDescription>
           </DialogHeader>
           <DialogBody>
             {editTarget ? (
@@ -509,6 +529,7 @@ function TaxonomyTab({ data }: { data: AdminPayload }) {
   const user = useSession();
   const editable = can(user, "admin.taxonomy");
   const [addType, setAddType] = React.useState<"department" | "designation" | "skill" | null>(null);
+  const [editDesignation, setEditDesignation] = React.useState<Designation | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<
     { kind: "department" | "designation" | "skill"; id: string; name: string } | null
   >(null);
@@ -543,16 +564,17 @@ function TaxonomyTab({ data }: { data: AdminPayload }) {
         }))}
       />
       <TaxonomyList
-        title="Designations"
-        description="Job titles used for staffing requirements."
+        title="Job titles"
+        description="Each title belongs to a department (or all) and sits on a hierarchy level."
         icon={<UserCog className="h-4 w-4 text-slate-400" />}
         editable={editable}
         onAdd={() => setAddType("designation")}
         items={data.designations.map((row) => ({
           id: row.id,
           name: row.name,
-          meta: `${row.category} · ${row.employeeCount} people`,
+          meta: `${row.departmentName ?? "All departments"} · ${row.levelName ?? "No level"} · ${row.employeeCount} crew`,
           color: row.color,
+          onEdit: () => setEditDesignation(row),
           onDelete: () => setDeleteTarget({ kind: "designation", id: row.id, name: row.name }),
         }))}
       />
@@ -581,6 +603,7 @@ function TaxonomyTab({ data }: { data: AdminPayload }) {
           <DialogBody>
             {addType ? (
               <TaxonomyForm
+                data={data}
                 type={addType}
                 onCancel={() => setAddType(null)}
                 onSuccess={() => {
@@ -588,6 +611,32 @@ function TaxonomyTab({ data }: { data: AdminPayload }) {
                   toast.success("Added.");
                   queryClient.invalidateQueries({ queryKey: queryKeys.admin });
                   queryClient.invalidateQueries({ queryKey: queryKeys.lookups });
+                }}
+              />
+            ) : null}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!editDesignation} onOpenChange={(open) => !open && setEditDesignation(null)}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>Edit job title</DialogTitle>
+            <DialogDescription>Moving a title to another level re-sorts everyone who holds it.</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            {editDesignation ? (
+              <TaxonomyForm
+                data={data}
+                type="designation"
+                designation={editDesignation}
+                onCancel={() => setEditDesignation(null)}
+                onSuccess={() => {
+                  setEditDesignation(null);
+                  toast.success("Job title updated.");
+                  queryClient.invalidateQueries({ queryKey: queryKeys.admin });
+                  queryClient.invalidateQueries({ queryKey: queryKeys.lookups });
+                  queryClient.invalidateQueries({ queryKey: ["employees"] });
                 }}
               />
             ) : null}
@@ -620,7 +669,7 @@ function TaxonomyList({
   title: string;
   description: string;
   icon: React.ReactNode;
-  items: Array<{ id: string; name: string; meta: string; color?: string; onDelete: () => void }>;
+  items: Array<{ id: string; name: string; meta: string; color?: string; onEdit?: () => void; onDelete: () => void }>;
   editable: boolean;
   onAdd: () => void;
 }) {
@@ -655,6 +704,16 @@ function TaxonomyList({
                   <div className="truncate text-[12px] font-medium text-slate-800">{item.name}</div>
                   <div className="truncate text-[10px] text-slate-400">{item.meta}</div>
                 </div>
+                {editable && item.onEdit ? (
+                  <button
+                    type="button"
+                    onClick={item.onEdit}
+                    className="rounded p-1 text-slate-300 opacity-0 transition-opacity hover:bg-slate-100 hover:text-slate-700 focus-visible:opacity-100 group-hover:opacity-100"
+                    aria-label={`Edit ${item.name}`}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
                 {editable ? (
                   <button
                     type="button"
@@ -675,18 +734,24 @@ function TaxonomyList({
 }
 
 function TaxonomyForm({
+  data,
   type,
+  designation,
   onCancel,
   onSuccess,
 }: {
+  data: AdminPayload;
   type: "department" | "designation" | "skill";
+  designation?: Designation;
   onCancel: () => void;
   onSuccess: () => void;
 }) {
-  const [name, setName] = React.useState("");
+  const [name, setName] = React.useState(designation?.name ?? "");
   const [code, setCode] = React.useState("");
-  const [category, setCategory] = React.useState("production");
-  const [color, setColor] = React.useState("#4f46e5");
+  const [category, setCategory] = React.useState(designation?.category ?? "production");
+  const [color, setColor] = React.useState(designation?.color ?? "#4f46e5");
+  const [departmentId, setDepartmentId] = React.useState(designation?.departmentId ?? "");
+  const [levelId, setLevelId] = React.useState(designation?.levelId ?? "");
   const [error, setError] = React.useState<string | null>(null);
 
   const mutation = useMutation({
@@ -695,8 +760,17 @@ function TaxonomyForm({
         type === "department"
           ? { name, code, color, description: null }
           : type === "designation"
-            ? { name, category, color, description: null, isManagerial: category === "management" }
+            ? {
+                name,
+                category,
+                color,
+                description: designation?.description ?? null,
+                isManagerial: category === "management",
+                departmentId: departmentId || null,
+                levelId: levelId || null,
+              }
             : { name, category: category || "general" };
+      if (designation) return apiFetch(`/api/admin/designations/${designation.id}`, { method: "PATCH", body });
       return apiFetch(`/api/admin/${type}s`, { method: "POST", body });
     },
     onSuccess,
@@ -727,6 +801,33 @@ function TaxonomyForm({
         </Field>
       ) : null}
       {type === "designation" ? (
+        <>
+          <Field label="Department" hint="Leave as “All departments” for titles every department uses.">
+            <Select value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
+              <option value="">All departments</option>
+              {data.departments.map((department) => (
+                <option key={department.id} value={department.id}>
+                  {department.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field
+            label="Hierarchy level"
+            hint={data.levels.length ? undefined : "Add levels in the Crew setup tab first."}
+          >
+            <Select value={levelId} onChange={(event) => setLevelId(event.target.value)}>
+              <option value="">No level</option>
+              {data.levels.map((level) => (
+                <option key={level.id} value={level.id}>
+                  {level.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </>
+      ) : null}
+      {type === "designation" ? (
         <Field label="Category">
           <Select value={category} onChange={(event) => setCategory(event.target.value)}>
             {["management", "production", "technical", "operations", "creative"].map((value) => (
@@ -753,7 +854,7 @@ function TaxonomyForm({
           Cancel
         </Button>
         <Button type="submit" disabled={mutation.isPending}>
-          {mutation.isPending ? "Saving…" : "Add"}
+          {mutation.isPending ? "Saving…" : designation ? "Save changes" : "Add"}
         </Button>
       </div>
     </form>

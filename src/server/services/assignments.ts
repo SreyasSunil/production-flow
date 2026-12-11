@@ -10,6 +10,7 @@ import {
 } from "@/server/db/schema";
 import type { AuthUser } from "@/lib/auth";
 import { assertProjectAccess, visibleProjectCondition } from "@/server/authz";
+import { assertCrewAccess } from "@/server/scope";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
 import { detectConflicts, hasBlockingConflicts, conflictSummaryText } from "@/server/assignments/conflicts";
 import { notifyAssignmentStakeholders, recordAssignmentEvent, writeAudit } from "@/server/events";
@@ -182,6 +183,7 @@ export async function createAssignment(
   meta: RequestMeta = {},
 ): Promise<AssignmentRow> {
   const project = await assertProjectAccess(db, user, input.projectId, "manage");
+  await assertCrewAccess(db, user, input.employeeId);
   const conflicts = await detectConflicts(db, {
     employeeId: input.employeeId,
     projectId: input.projectId,
@@ -276,6 +278,8 @@ export async function updateAssignment(
 ): Promise<AssignmentRow> {
   const current = await getAssignment(db, id);
   const project = await assertProjectAccess(db, user, current.projectId, "manage");
+  await assertCrewAccess(db, user, current.employeeId);
+  if (patch.employeeId && patch.employeeId !== current.employeeId) await assertCrewAccess(db, user, patch.employeeId);
 
   if (patch.expectedVersion && patch.expectedVersion !== current.version) {
     throw new ConflictError(
@@ -472,6 +476,7 @@ export async function bulkAssign(
   meta: RequestMeta = {},
 ): Promise<{ created: number; conflicts: Array<{ employeeId: string; employeeName: string; conflicts: Conflict[] }> }> {
   const project = await assertProjectAccess(db, user, input.projectId, "manage");
+  for (const employeeId of input.employeeIds) await assertCrewAccess(db, user, employeeId);
 
   const conflictsByEmployee: Array<{ employeeId: string; employeeName: string; conflicts: Conflict[] }> = [];
   for (const employeeId of input.employeeIds) {
@@ -501,7 +506,7 @@ export async function bulkAssign(
   );
   if (blocking.length) {
     if (!input.overrideConflicts) {
-      throw new ConflictError("Some team members have scheduling conflicts.", {
+      throw new ConflictError("Some crew members have scheduling conflicts.", {
         conflicts: conflictsByEmployee,
       });
     }
@@ -558,7 +563,7 @@ export async function bulkAssign(
       action: "assignment.bulk_created",
       entityType: "project",
       entityId: input.projectId,
-      summary: `Bulk assigned ${input.employeeIds.length} team members to ${project.name}.`,
+      summary: `Bulk assigned ${input.employeeIds.length} crew members to ${project.name}.`,
       after: { ...input, status },
       ...meta,
     });
@@ -569,7 +574,7 @@ export async function bulkAssign(
       actorId: user.id,
       type: "assignment",
       title: "Bulk team assignment",
-      body: `${input.employeeIds.length} team members assigned to ${project.name} (${formatRange(input.startDate, input.endDate)}).`,
+      body: `${input.employeeIds.length} crew members assigned to ${project.name} (${formatRange(input.startDate, input.endDate)}).`,
       link: `/projects/${input.projectId}`,
     });
   });

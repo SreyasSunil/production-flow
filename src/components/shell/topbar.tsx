@@ -222,7 +222,7 @@ function QuickCreate({ user }: { user: SessionUser }) {
   const items: Array<{ href: string; label: string; icon: React.ReactNode; show: boolean }> = [
     {
       href: "/team?new=1",
-      label: "Add team member",
+      label: "Add crew member",
       icon: <UserRound className="h-4 w-4 text-emerald-500" />,
       show: can(user, "employees.create"),
     },

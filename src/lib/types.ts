@@ -173,6 +173,13 @@ export type EmployeeSummary = {
   departmentId: string;
   departmentName: string;
   departmentColor: string;
+  branchId: string | null;
+  branchName: string | null;
+  branchCode: string | null;
+  crewType: CrewType;
+  levelId: string | null;
+  levelName: string | null;
+  levelRank: number | null;
   status: EmployeeStatus;
   employmentType: string;
   weeklyCapacityHours: number;
@@ -198,9 +205,9 @@ export type EmployeeDocumentRow = {
   employeeId: string;
   type: string;
   title: string | null;
-  /** Masked (e.g. "•••• 4821") unless the viewer has employees.view_sensitive. */
-  number: string | null;
-  numberMasked: boolean;
+  /** OneDrive link to the scan. Null and linkHidden=true unless the viewer has employees.view_sensitive. */
+  link: string | null;
+  linkHidden: boolean;
   issuedOn: string | null;
   expiresOn: string | null;
   notes: string | null;
@@ -212,6 +219,71 @@ export type ExpiringDocumentRow = EmployeeDocumentRow & {
   employeeName: string;
   employeeColor: string;
   designationName: string;
+};
+
+export type CrewType = "staff" | "freelancer" | "mission_visa" | "other";
+
+export type VisaTypeRow = {
+  id: string;
+  name: string;
+  country: string | null;
+  validityDays: number | null;
+  maxStayDays: number | null;
+  entries: "single" | "multiple";
+  alertDays: number;
+  notes: string | null;
+  isActive: boolean;
+  holderCount: number;
+};
+
+export type EmployeeVisaRow = {
+  id: string;
+  employeeId: string;
+  visaTypeId: string;
+  visaTypeName: string;
+  country: string | null;
+  entries: "single" | "multiple";
+  maxStayDays: number | null;
+  alertDays: number;
+  issuedOn: string | null;
+  expiresOn: string | null;
+  reEntryExpiresOn: string | null;
+  link: string | null;
+  linkHidden: boolean;
+  notes: string | null;
+  /** Based on whichever comes first: the expiry or the re-entry deadline. */
+  status: DocumentStatus;
+  daysToExpiry: number | null;
+  dueDate: string | null;
+  dueKind: "expiry" | "re_entry" | null;
+};
+
+export type ExpiringVisaRow = EmployeeVisaRow & {
+  employeeName: string;
+  employeeColor: string;
+  designationName: string;
+  departmentName: string;
+  branchName: string | null;
+};
+
+export type BranchRow = {
+  id: string;
+  name: string;
+  code: string;
+  country: string | null;
+  timezone: string;
+  color: string;
+  isActive: boolean;
+  employeeCount: number;
+};
+
+export type CrewLevelRow = {
+  id: string;
+  name: string;
+  rank: number;
+  color: string;
+  description: string | null;
+  designationCount: number;
 };
 
 export type EmployeeAssetRow = {
@@ -228,6 +300,7 @@ export type EmployeeAssetRow = {
 export type EmployeeDetail = EmployeeSummary & {
   documents: EmployeeDocumentRow[];
   assets: EmployeeAssetRow[];
+  visas: EmployeeVisaRow[];
   assignments: AssignmentRow[];
   history: HistoryEvent[];
   availability: AvailabilityRow[];
@@ -437,6 +510,9 @@ export type AdminData = {
     mustChangePassword: boolean;
     lastLoginAt: string | null;
     createdAt: string;
+    /** Null = all departments / all branches. */
+    departmentIds: string[] | null;
+    branchIds: string[] | null;
   }>;
   roles: Array<{
     id: string;
@@ -463,7 +539,14 @@ export type AdminData = {
     isManagerial: boolean;
     description: string | null;
     employeeCount: number;
+    departmentId: string | null;
+    departmentName: string | null;
+    levelId: string | null;
+    levelName: string | null;
   }>;
+  branches: BranchRow[];
+  levels: CrewLevelRow[];
+  visaTypes: VisaTypeRow[];
   skills: Array<{ id: string; name: string; category: string; employeeCount: number }>;
   settings: Record<string, unknown>;
 };
@@ -490,6 +573,8 @@ export type LookupsPayload = {
     designationName: string;
     departmentId: string;
     departmentName: string;
+    branchId: string | null;
+    crewType: CrewType;
   }>;
   designations: Array<{
     id: string;
@@ -497,6 +582,11 @@ export type LookupsPayload = {
     color: string;
     category: string;
     isManagerial: boolean;
+    /** Null = shared by every department. */
+    departmentId: string | null;
+    levelId: string | null;
+    levelName: string | null;
+    levelRank: number | null;
   }>;
   departments: Array<{ id: string; name: string; code: string; color: string }>;
   clients: Array<{ id: string; name: string }>;
@@ -504,6 +594,18 @@ export type LookupsPayload = {
   skills: Array<{ id: string; name: string; category: string }>;
   users: Array<{ id: string; name: string; email: string }>;
   roles: Array<{ id: string; key: string; name: string; rank: number }>;
+  branches: Array<{ id: string; name: string; code: string; color: string; isActive: boolean }>;
+  levels: Array<{ id: string; name: string; rank: number; color: string }>;
+  visaTypes: Array<{
+    id: string;
+    name: string;
+    country: string | null;
+    validityDays: number | null;
+    alertDays: number;
+    isActive: boolean;
+  }>;
+  /** The viewer's departments and branches (null = all), so forms only offer what they may use. */
+  crewScope: { departmentIds: string[] | null; branchIds: string[] | null };
 };
 
 export type AdminPayload = AdminData & {
