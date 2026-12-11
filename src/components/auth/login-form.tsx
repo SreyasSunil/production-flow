@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { apiFetch, ApiError } from "@/lib/client";
 import { cn } from "@/lib/utils";
+import { APP_NAME } from "@/lib/app-info";
 
 export function LoginForm() {
   const router = useRouter();
@@ -43,11 +44,11 @@ export function LoginForm() {
       <div className="mb-7">
         <div className="mb-5 flex items-center gap-2.5 lg:hidden">
           <BrandMark />
-          <span className="text-base font-semibold tracking-tight text-slate-900">ProductionFlow</span>
+          <span className="text-base font-semibold tracking-tight text-slate-900">{APP_NAME}</span>
         </div>
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Sign in to your workspace</h1>
         <p className="mt-1 text-sm text-slate-500">
-          One calendar for your production managers, coordinators and project teams.
+          One schedule for your whole crew — every department, every day.
         </p>
       </div>
 

@@ -1,4 +1,4 @@
-# ProductionFlow — Quick Start
+# CrewFlow — Quick Start
 
 A simple scheduling calendar for a production team: **Project Manager**, **Production Manager**, **Production Coordinator** and **Project Coordinator**.
 
@@ -8,13 +8,12 @@ The workspace starts empty on purpose. No demo projects, no demo people, no demo
 
 ## 1. Sign in
 
-Open `http://localhost:3000` and sign in with:
+Open `http://localhost:3000`.
 
-| Email | Password |
-|---|---|
-| `admin@productionflow.io` | `Production@123` |
+- **Brand-new workspace:** you'll see **Set up your workspace**. Enter your organisation, your name, email and a password. You become the administrator.
+- **Seeded workspace:** sign in with the admin email and password from your `.env` (`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`), or the password the seed printed. You'll be asked to choose your own.
 
-Change the password in **Settings → Security** after your first sign-in.
+Change your password any time from the account menu → **My profile & password**. An administrator can reset anyone else's password from **Administration → Users** (key icon).
 
 ---
 
@@ -102,7 +101,7 @@ Stop the dev server before touching the database (the embedded database is singl
 npm run db:reset
 ```
 
-This clears every project, person and booking, then restores the empty workspace, the four designations and the admin login.
+This clears every project, person and booking, then restores the empty workspace, the four designations and the seed admin login (see step 1).
 
 ---
 

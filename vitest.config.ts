@@ -8,7 +8,7 @@ export default defineConfig({
     env: {
       // Force the embedded in-memory database and a deterministic auth secret.
       PGLITE_DATA_DIR: "memory://",
-      AUTH_SECRET: "productionflow-test-secret",
+      AUTH_SECRET: "crewflow-test-secret-for-unit-tests-only",
       DATABASE_URL: "",
     },
     testTimeout: 60_000,

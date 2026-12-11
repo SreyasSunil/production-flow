@@ -36,7 +36,7 @@ const STEPS = [
   },
   {
     title: "Schedule someone",
-    body: "Choose a person, a production and the dates they are needed. ProductionFlow checks availability before saving.",
+    body: "Choose a person, a production and the dates they are needed. CrewFlow checks availability before saving.",
     href: "/calendar?new=1",
     action: "Schedule someone",
     icon: CalendarDays,

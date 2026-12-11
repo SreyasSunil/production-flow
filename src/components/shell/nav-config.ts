@@ -6,6 +6,8 @@ import {
   History,
   Settings,
   BookOpen,
+  ShieldCheck,
+  UserRound,
 } from "lucide-react";
 
 export type SessionUser = {
@@ -89,13 +91,30 @@ export const NAV_SECTIONS: NavSection[] = [
         href: "/settings",
         label: "Settings",
         icon: Settings,
-        description: "Your profile, password and notifications.",
+        description: "Notifications, workspace defaults and shortcuts.",
       },
     ],
   },
 ];
 
 export const ALL_NAV_ITEMS = NAV_SECTIONS.flatMap((section) => section.items);
+
+/** Pages reached from the account menu rather than the sidebar; listed so the top bar can title them. */
+export const ACCOUNT_NAV_ITEMS: NavItem[] = [
+  {
+    href: "/profile",
+    label: "My profile",
+    icon: UserRound,
+    description: "Your details, password and signed-in devices.",
+  },
+  {
+    href: "/admin",
+    label: "Administration",
+    icon: ShieldCheck,
+    anyPermission: ["admin.users", "admin.roles", "admin.taxonomy"],
+    description: "People, roles and permissions.",
+  },
+];
 
 export function canSeeNav(user: SessionUser, item: NavItem) {
   if (item.anyPermission) return item.anyPermission.some((key) => user.permissions.includes(key));

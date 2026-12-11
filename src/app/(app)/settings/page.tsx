@@ -2,21 +2,18 @@
 
 import { FormCardSkeleton } from "@/components/skeletons";
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   Bell,
   Building2,
-  Check,
   Command,
   Keyboard,
-  Lock,
   Save,
-  ShieldCheck,
   UserRound,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Field, Select } from "@/components/ui/input";
 import { Avatar, Switch } from "@/components/ui/controls";
@@ -24,7 +21,7 @@ import { PageHeader, SectionHeader } from "@/components/ui/layout-bits";
 import { useSettings } from "@/lib/queries";
 import { apiFetch, ApiError, queryKeys } from "@/lib/client";
 import { useSession } from "@/components/shell/session";
-import { can, type SessionUser } from "@/components/shell/nav-config";
+import { can } from "@/components/shell/nav-config";
 import type { SettingsPayload } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -49,8 +46,6 @@ const TIMEZONES = [
 
 export default function SettingsPage() {
   const user = useSession();
-  const router = useRouter();
-  const queryClient = useQueryClient();
   const { data, isLoading } = useSettings();
 
   return (
@@ -58,19 +53,11 @@ export default function SettingsPage() {
       <PageHeader
         eyebrow="Preferences"
         title="Settings"
-        description="Manage your profile, security, notifications and workspace defaults."
+        description="Notifications, workspace defaults and keyboard shortcuts."
       />
 
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="flex flex-col gap-4 xl:col-span-2">
-          <ProfileCard
-            user={user}
-            onSaved={() => {
-              router.refresh();
-              queryClient.invalidateQueries({ queryKey: queryKeys.settings });
-            }}
-          />
-          <PasswordCard />
           {isLoading || !data ? (
             <FormCardSkeleton fields={4} />
           ) : (
@@ -87,7 +74,7 @@ export default function SettingsPage() {
               <CardTitle className="flex items-center gap-1.5">
                 <Keyboard className="h-4 w-4 text-slate-400" /> Keyboard shortcuts
               </CardTitle>
-              <CardDescription>Move through ProductionFlow without leaving the keyboard.</CardDescription>
+              <CardDescription>Move through CrewFlow without leaving the keyboard.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-2">
               {SHORTCUTS.map((shortcut) => (
@@ -115,200 +102,26 @@ export default function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-1.5">
-                <ShieldCheck className="h-4 w-4 text-slate-400" /> Access &amp; role
+                <UserRound className="h-4 w-4 text-slate-400" /> Your account
               </CardTitle>
+              <CardDescription>Your name, email and password are on My profile.</CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-col gap-2.5">
+            <CardContent className="flex flex-col gap-3">
               <div className="flex items-center gap-3">
                 <Avatar name={user.name} color={user.avatarColor} size="md" />
                 <div className="min-w-0">
                   <div className="truncate text-[13px] font-semibold text-slate-800">{user.name}</div>
-                  <div className="truncate text-[11px] text-slate-500">{user.email}</div>
+                  <div className="truncate text-[11px] text-slate-500">{user.roleName}</div>
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2">
-                <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Role</div>
-                <div className="text-[12px] font-medium text-slate-700">{user.roleName}</div>
-                <div className="mt-1 text-[10px] text-slate-500">
-                  {user.permissions.length} permission{user.permissions.length === 1 ? "" : "s"} granted
-                </div>
-              </div>
-              {user.employeeName ? (
-                <div className="text-[11px] text-slate-500">
-                  Linked team profile: <span className="font-medium text-slate-700">{user.employeeName}</span>
-                  {user.designationName ? ` · ${user.designationName}` : ""}
-                </div>
-              ) : null}
+              <Link href="/profile" className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "self-start")}>
+                Open My profile
+              </Link>
             </CardContent>
           </Card>
         </div>
       </div>
     </div>
-  );
-}
-
-function ProfileCard({ user, onSaved }: { user: SessionUser; onSaved: () => void }) {
-  const [name, setName] = React.useState(user.name);
-  const [email, setEmail] = React.useState(user.email);
-
-  const mutation = useMutation({
-    mutationFn: () =>
-      apiFetch("/api/settings?section=profile", {
-        method: "PUT",
-        body: { name: name.trim(), email: email.trim() },
-      }),
-    onSuccess: () => {
-      toast.success("Profile updated.");
-      onSaved();
-    },
-    onError: (error) => toast.error(error instanceof ApiError ? error.message : "Unable to update profile."),
-  });
-
-  const dirty = name.trim() !== user.name || email.trim() !== user.email;
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-1.5">
-          <UserRound className="h-4 w-4 text-slate-400" /> Your profile
-        </CardTitle>
-        <CardDescription>How your name and email appear across the workspace.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!name.trim() || !email.trim()) return;
-            mutation.mutate();
-          }}
-          className="flex flex-col gap-3.5"
-        >
-          <div className="flex items-center gap-3">
-            <Avatar name={name || user.name} color={user.avatarColor} size="lg" />
-            <div className="text-[11px] text-slate-500">
-              Avatar initials are derived from your display name.
-              <div className="mt-0.5 font-mono text-[10px] text-slate-400">{user.id.slice(0, 8)}</div>
-            </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Display name" required>
-              <Input value={name} onChange={(event) => setName(event.target.value)} />
-            </Field>
-            <Field label="Email address" required>
-              <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-            </Field>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setName(user.name);
-                setEmail(user.email);
-              }}
-              disabled={!dirty || mutation.isPending}
-            >
-              Reset
-            </Button>
-            <Button type="submit" size="sm" disabled={!dirty || mutation.isPending}>
-              <Save className="h-3.5 w-3.5" /> {mutation.isPending ? "Saving…" : "Save profile"}
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
-  );
-}
-
-function PasswordCard() {
-  const [currentPassword, setCurrent] = React.useState("");
-  const [newPassword, setNext] = React.useState("");
-  const [confirm, setConfirm] = React.useState("");
-  const [error, setError] = React.useState<string | null>(null);
-
-  const mutation = useMutation({
-    mutationFn: () =>
-      apiFetch("/api/auth/password", { method: "POST", body: { currentPassword, newPassword } }),
-    onSuccess: () => {
-      toast.success("Password changed. Other sessions were signed out.");
-      setCurrent("");
-      setNext("");
-      setConfirm("");
-      setError(null);
-    },
-    onError: (caught) => setError(caught instanceof ApiError ? caught.message : "Unable to change password."),
-  });
-
-  const strong = newPassword.length >= 10 && /[A-Za-z]/.test(newPassword) && /[0-9]/.test(newPassword);
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-1.5">
-          <Lock className="h-4 w-4 text-slate-400" /> Password &amp; security
-        </CardTitle>
-        <CardDescription>Use at least 10 characters with a letter and a number.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            setError(null);
-            if (!currentPassword) return setError("Enter your current password.");
-            if (!strong) return setError("The new password must be 10+ characters and include a letter and number.");
-            if (newPassword !== confirm) return setError("The new passwords do not match.");
-            mutation.mutate();
-          }}
-          className="flex flex-col gap-3.5"
-        >
-          <Field label="Current password" required>
-            <Input
-              type="password"
-              value={currentPassword}
-              onChange={(event) => setCurrent(event.target.value)}
-              autoComplete="current-password"
-            />
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="New password" required>
-              <Input
-                type="password"
-                value={newPassword}
-                onChange={(event) => setNext(event.target.value)}
-                autoComplete="new-password"
-              />
-            </Field>
-            <Field label="Confirm new password" required>
-              <Input
-                type="password"
-                value={confirm}
-                onChange={(event) => setConfirm(event.target.value)}
-                autoComplete="new-password"
-              />
-            </Field>
-          </div>
-          {newPassword ? (
-            <div className="flex flex-wrap gap-2">
-              <Requirement met={newPassword.length >= 10} label="10+ characters" />
-              <Requirement met={/[A-Za-z]/.test(newPassword)} label="A letter" />
-              <Requirement met={/[0-9]/.test(newPassword)} label="A number" />
-              {confirm ? <Requirement met={newPassword === confirm} label="Passwords match" /> : null}
-            </div>
-          ) : null}
-          {error ? (
-            <p className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700">
-              {error}
-            </p>
-          ) : null}
-          <div className="flex justify-end">
-            <Button type="submit" size="sm" disabled={mutation.isPending}>
-              {mutation.isPending ? "Updating…" : "Update password"}
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -524,18 +337,3 @@ function WorkspaceCard({ settings }: { settings: SettingsPayload }) {
   );
 }
 
-function Requirement({ met, label }: { met: boolean; label: string }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ring-1 ring-inset",
-        met
-          ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
-          : "bg-slate-50 text-slate-500 ring-slate-200",
-      )}
-    >
-      {met ? <Check className="h-2.5 w-2.5" /> : null}
-      {label}
-    </span>
-  );
-}

@@ -5,12 +5,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronsLeft, ChevronsRight, LogOut, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { APP_NAME } from "@/lib/app-info";
 import { Avatar } from "@/components/ui/controls";
 import { Tooltip } from "@/components/ui/popover";
 import { BrandMark } from "@/components/auth/login-form";
 import { CraftedBy } from "@/components/brand";
 import {
   ALL_NAV_ITEMS,
+  ACCOUNT_NAV_ITEMS,
   NAV_SECTIONS,
   canSeeNav,
   type SessionUser,
@@ -63,8 +65,8 @@ export function Sidebar({
             <BrandMark className="h-8 w-8 shrink-0 transition-transform duration-300 group-hover/brand:rotate-[-6deg] group-hover/brand:scale-105" />
             {!collapsed ? (
               <div className="min-w-0">
-                <div className="truncate text-[13px] font-semibold tracking-tight text-white">ProductionFlow</div>
-                <div className="truncate text-[10px] text-slate-500">Production team calendar</div>
+                <div className="truncate text-[13px] font-semibold tracking-tight text-white">{APP_NAME}</div>
+                <div className="truncate text-[10px] text-slate-500">Crew scheduling</div>
               </div>
             ) : null}
           </Link>
@@ -191,7 +193,7 @@ export function useActiveNavItem() {
   const pathname = usePathname();
   return {
     pathname,
-    activeItem: ALL_NAV_ITEMS.find(
+    activeItem: [...ALL_NAV_ITEMS, ...ACCOUNT_NAV_ITEMS].find(
       (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
     ),
   };

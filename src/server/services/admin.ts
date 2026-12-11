@@ -45,6 +45,7 @@ export async function getAdminData(db: AppDatabase): Promise<AdminData> {
         employeeFirst: employees.firstName,
         employeeLast: employees.lastName,
         isActive: users.isActive,
+        mustChangePassword: users.mustChangePassword,
         lastLoginAt: users.lastLoginAt,
         createdAt: users.createdAt,
       })
@@ -130,6 +131,7 @@ export async function getAdminData(db: AppDatabase): Promise<AdminData> {
       employeeName:
         row.employeeFirst && row.employeeLast ? `${row.employeeFirst} ${row.employeeLast}` : null,
       isActive: row.isActive,
+      mustChangePassword: row.mustChangePassword,
       lastLoginAt: row.lastLoginAt ? new Date(row.lastLoginAt).toISOString() : null,
       createdAt: new Date(row.createdAt).toISOString(),
     })),
@@ -184,6 +186,7 @@ export async function createUser(
     roleId: string;
     employeeId?: string | null;
     isActive?: boolean;
+    requireChange?: boolean;
   },
   meta: RequestMeta = {},
 ) {
@@ -212,6 +215,8 @@ export async function createUser(
       roleId: input.roleId,
       employeeId: input.employeeId ?? null,
       isActive: input.isActive ?? true,
+      // The admin typed this password, so by default the person replaces it on first sign-in.
+      mustChangePassword: input.requireChange ?? true,
     })
     .returning({ id: users.id });
 
@@ -236,10 +241,10 @@ export async function updateUser(
     roleId?: string;
     employeeId?: string | null;
     isActive?: boolean;
-    password?: string;
   },
   meta: RequestMeta = {},
 ) {
+  // Passwords are reset only through adminResetPassword (services/passwords.ts), which also handles sign-out.
   const [current] = await db.select().from(users).where(eq(users.id, id)).limit(1);
   if (!current) throw new NotFoundError("User not found.");
   if (actor.id === id && patch.isActive === false) {
@@ -262,7 +267,6 @@ export async function updateUser(
       roleId: patch.roleId ?? current.roleId,
       employeeId: patch.employeeId !== undefined ? patch.employeeId : current.employeeId,
       isActive: patch.isActive ?? current.isActive,
-      passwordHash: patch.password ? hashPassword(patch.password) : current.passwordHash,
       updatedAt: new Date(),
     })
     .where(eq(users.id, id));
@@ -274,7 +278,7 @@ export async function updateUser(
     entityId: id,
     summary: `Updated user ${current.email}.`,
     before: { ...current, passwordHash: "***" },
-    after: { ...patch, password: patch.password ? "***" : undefined },
+    after: patch,
     ...meta,
   });
   return { ok: true };

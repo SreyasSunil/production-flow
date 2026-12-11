@@ -38,6 +38,7 @@ import {
   Tr,
 } from "@/components/ui/layout-bits";
 import { UserForm } from "@/components/forms/user-form";
+import { ResetPasswordDialog } from "@/components/forms/reset-password-dialog";
 import { ColorField } from "@/components/forms/form-utils";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { useAdmin, useAuditLogs } from "@/lib/queries";
@@ -126,6 +127,7 @@ function UsersTab({ data }: { data: AdminPayload }) {
   const [search, setSearch] = React.useState("");
   const [createOpen, setCreateOpen] = React.useState(false);
   const [editTarget, setEditTarget] = React.useState<AdminUser | null>(null);
+  const [resetTarget, setResetTarget] = React.useState<AdminUser | null>(null);
 
   const toggle = useMutation({
     mutationFn: (target: AdminUser) =>
@@ -191,6 +193,7 @@ function UsersTab({ data }: { data: AdminPayload }) {
                   <Th>Team link</Th>
                   <Th>Last login</Th>
                   <Th className="text-right">Status</Th>
+                  {can(user, "admin.users") ? <Th className="w-[1%] text-right">Actions</Th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -208,6 +211,14 @@ function UsersTab({ data }: { data: AdminPayload }) {
                             {row.name}
                           </button>
                           <div className="truncate text-[10px] text-slate-400">{row.email}</div>
+                          {row.mustChangePassword ? (
+                            <span
+                              className="mt-0.5 inline-flex rounded-full bg-amber-50 px-1.5 py-px text-[9px] font-medium text-amber-700 ring-1 ring-inset ring-amber-200"
+                              title="They'll choose their own password the next time they sign in."
+                            >
+                              Temporary password
+                            </span>
+                          ) : null}
                         </div>
                       </div>
                     </Td>
@@ -247,6 +258,35 @@ function UsersTab({ data }: { data: AdminPayload }) {
                         </span>
                       )}
                     </Td>
+                    {can(user, "admin.users") ? (
+                      <Td className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => setEditTarget(row)}
+                            aria-label={`Edit ${row.name}`}
+                            title="Edit role, team link or status"
+                          >
+                            <UserCog className="h-3.5 w-3.5" />
+                          </Button>
+                          {row.id !== user.id ? (
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              onClick={() => setResetTarget(row)}
+                              aria-label={`Reset password for ${row.name}`}
+                              title="Reset password"
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                            </Button>
+                          ) : (
+                            // Your own password is changed on My profile, where your current password is checked.
+                            <span className="inline-block h-8 w-8" aria-hidden />
+                          )}
+                        </div>
+                      </Td>
+                    ) : null}
                   </Tr>
                 ))}
               </tbody>
@@ -278,7 +318,7 @@ function UsersTab({ data }: { data: AdminPayload }) {
         <DialogContent size="md">
           <DialogHeader>
             <DialogTitle>Edit user</DialogTitle>
-            <DialogDescription>Change role, team link, status or reset the password.</DialogDescription>
+            <DialogDescription>Change their role, team link or status. Use the key button to reset a password.</DialogDescription>
           </DialogHeader>
           <DialogBody>
             {editTarget ? (
@@ -295,6 +335,7 @@ function UsersTab({ data }: { data: AdminPayload }) {
           </DialogBody>
         </DialogContent>
       </Dialog>
+      <ResetPasswordDialog target={resetTarget} onClose={() => setResetTarget(null)} />
     </Card>
   );
 }

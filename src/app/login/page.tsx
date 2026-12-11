@@ -1,33 +1,40 @@
 import { redirect } from "next/navigation";
 import { CheckCircle2, CalendarRange, GitBranch, ShieldCheck, UsersRound } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
+import { getDb } from "@/server/db/client";
+import { isSetupNeeded } from "@/server/services/setup";
 import { BrandMark, LoginForm } from "@/components/auth/login-form";
 import { SrMark } from "@/components/brand";
+import { EnvBadge } from "@/components/shell/env-badge";
 import { ThemeToggle } from "@/components/theme";
+import { APP_NAME } from "@/lib/app-info";
 
 export const metadata = { title: "Sign in" };
+export const dynamic = "force-dynamic";
 
 const FEATURES = [
   {
     icon: CalendarRange,
-    title: "Production team calendar",
-    body: "Who is on which production, day by day — day through year.",
+    title: "Day-by-day crew schedule",
+    body: "Who is on which job, on leave or travelling — every department, every day.",
   },
   {
     icon: UsersRound,
-    title: "Conflict-aware scheduling",
-    body: "Place the right people with overlap and availability checks before they happen.",
+    title: "Crew records that stay current",
+    body: "Visa, passport and licence dates with reminders before anything expires.",
   },
   {
     icon: GitBranch,
-    title: "Immutable change history",
-    body: "Every reassignment, extension and override is recorded, attributed and searchable.",
+    title: "Every change recorded",
+    body: "Each booking, swap and extension is kept, with who did it and when.",
   },
 ];
 
 export default async function LoginPage() {
   const user = await getCurrentUser();
   if (user) redirect("/calendar");
+  // A brand-new workspace has nobody to sign in as yet: start the first-run setup instead.
+  if (await isSetupNeeded(await getDb())) redirect("/setup");
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
@@ -39,27 +46,26 @@ export default async function LoginPage() {
         <div className="relative flex items-center gap-2.5">
           <BrandMark className="h-9 w-9" />
           <div>
-            <div className="text-sm font-semibold tracking-tight text-white">ProductionFlow</div>
-            <div className="text-[11px] text-slate-400">Production team scheduling</div>
+            <div className="text-sm font-semibold tracking-tight text-white">{APP_NAME}</div>
+            <div className="text-[11px] text-slate-400">Crew scheduling and management</div>
           </div>
         </div>
 
         <div className="relative max-w-lg">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-indigo-200">
             <ShieldCheck className="h-3 w-3" />
-            Production-grade resource planning
+            Built for event and production crews
           </div>
           <h2 className="mt-5 text-3xl font-semibold leading-tight tracking-tight text-white">
-            Every production.
+            Every crew member.
             <br />
-            Every person.
+            Every day.
             <br />
             <span className="text-indigo-300">Every change, recorded.</span>
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-slate-400">
-            The simple scheduling workspace for production teams — built around a
-            team calendar, a conflict-aware scheduling engine and history that is never silently
-            overwritten.
+            Replace the shared attendance spreadsheet with one schedule for every department and branch —
+            with expiry reminders and a history that is never silently overwritten.
           </p>
 
           <div className="mt-8 flex flex-col gap-4">
@@ -88,7 +94,10 @@ export default async function LoginPage() {
       </div>
 
       <div className="relative flex min-h-screen items-center justify-center px-5 py-12">
-        <ThemeToggle className="absolute right-4 top-4" />
+        <div className="absolute right-4 top-4 flex items-center gap-2">
+          <EnvBadge />
+          <ThemeToggle />
+        </div>
         <div className="pf-slide-up w-full max-w-sm">
           <LoginForm />
         </div>

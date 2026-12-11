@@ -1,11 +1,12 @@
 import type { MetadataRoute } from "next";
+import { APP_NAME } from "@/lib/app-info";
 
 // Lets phones "Add to Home Screen" with the app's name, colours and logo.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "ProductionFlow",
-    short_name: "ProductionFlow",
-    description: "Production team scheduling",
+    name: APP_NAME,
+    short_name: APP_NAME,
+    description: "Crew scheduling and management",
     start_url: "/calendar",
     display: "standalone",
     background_color: "#0a0f1d",

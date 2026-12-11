@@ -3,15 +3,19 @@ import "./globals.css";
 import { Providers } from "@/components/providers";
 import { themeScript } from "@/components/theme";
 import { ConsoleSignature, Splash } from "@/components/brand";
+import { APP_NAME } from "@/lib/app-info";
+import { APP_ENV } from "@/lib/env";
+
+// "[Demo]" in the tab title stops people mixing up the demo and the real workspace.
+const TITLE_PREFIX = APP_ENV === "demo" ? "[Demo] " : "";
 
 export const metadata: Metadata = {
   title: {
-    default: "ProductionFlow — Production team scheduling",
-    template: "%s · ProductionFlow",
+    default: `${TITLE_PREFIX}${APP_NAME} — Crew scheduling and management`,
+    template: `${TITLE_PREFIX}%s · ${APP_NAME}`,
   },
-  description:
-    "ProductionFlow is a simple scheduling calendar for production managers and coordinators, with an immutable assignment history.",
-  applicationName: "ProductionFlow",
+  description: `${APP_NAME} is simple crew scheduling and management: a day-by-day crew schedule, document and visa expiry dates, and a full change history.`,
+  applicationName: APP_NAME,
 };
 
 export const viewport: Viewport = {

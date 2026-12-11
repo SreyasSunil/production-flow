@@ -50,6 +50,7 @@ export function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
     designationName: null,
     avatarColor: "#6366f1",
     isGlobal: true,
+    mustChangePassword: false,
     ...overrides,
   };
 }

@@ -4,7 +4,7 @@ import { getDb } from "@/server/db/client";
 import { writeAudit } from "@/server/events";
 
 export const POST = api(async () => {
-  const user = await requireApiUser();
+  const user = await requireApiUser({ allowPendingPasswordChange: true });
   await revokeCurrentSession();
   await clearSessionCookie();
   const db = await getDb();
