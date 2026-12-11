@@ -118,7 +118,7 @@ export default function AssignmentsPage() {
       <PageHeader
         eyebrow="People & scheduling"
         title="Assignments"
-        description="Every team allocation across all productions, with live conflict detection and full change tracking."
+        description="Every team allocation across all projects, with live conflict detection and full change tracking."
         actions={
           <>
             {projectId ? (
@@ -291,7 +291,7 @@ export default function AssignmentsPage() {
             description={
               hasFilters
                 ? "Adjust or clear the filters to see more allocations."
-                : "Schedule team members on a production to start building the calendar."
+                : "Schedule team members on a project to start building the calendar."
             }
             action={
               hasFilters ? (

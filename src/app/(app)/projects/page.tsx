@@ -137,9 +137,9 @@ export default function ProjectsPage() {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        eyebrow="Production pipeline"
+        eyebrow="Project pipeline"
         title="Projects"
-        description="Every production, its timeline and staffing position. Open a project to schedule the team and review its history."
+        description="Every project, its timeline and staffing position. Open a project to schedule the crew and review its history."
         actions={
           <>
             {can(user, "exports.run") ? <ExportLink href="/api/export/projects" label="Export" /> : null}
@@ -275,7 +275,7 @@ export default function ProjectsPage() {
             description={
               debounced || status || priority || type
                 ? "Try clearing your filters or searching for something else."
-                : "Create your first production to start building the master calendar."
+                : "Create your first project to start building the crew calendar."
             }
             action={
               can(user, "projects.create") ? (
@@ -444,9 +444,9 @@ export default function ProjectsPage() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent size="lg">
           <DialogHeader>
-            <DialogTitle>New production</DialogTitle>
+            <DialogTitle>New project</DialogTitle>
             <DialogDescription>
-              Set the timeline and shape of the production. Team members can be scheduled once it exists.
+              Set the timeline and shape of the project. Crew members can be scheduled once it exists.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -537,7 +537,7 @@ function DuplicateDialog({
     <Dialog open={!!project} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>Duplicate production</DialogTitle>
+          <DialogTitle>Duplicate project</DialogTitle>
           <DialogDescription>Clone the timeline, staffing requirements and milestones.</DialogDescription>
         </DialogHeader>
         <DialogBody>

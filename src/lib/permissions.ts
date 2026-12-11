@@ -45,7 +45,7 @@ export const PERMISSIONS: PermissionDefinition[] = [
   { key: "availability.view", name: "View availability", group: "People" },
   { key: "availability.manage", name: "Manage availability & leave", group: "People" },
 
-  { key: "calendar.view", name: "View production calendar", group: "Calendar" },
+  { key: "calendar.view", name: "View crew calendar", group: "Calendar" },
   { key: "calendar.manage", name: "Drag & drop scheduling", group: "Calendar" },
 
   { key: "history.view", name: "View assignment history", group: "History" },

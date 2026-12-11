@@ -145,8 +145,8 @@ async function main() {
   await db.insert(s.notifications).values({
     userId: admin.id,
     type: "reminder",
-    title: "Start with your production team",
-    body: "Add your project managers, production managers and coordinators on the Team page. Then create a production and place people on the calendar.",
+    title: "Start with your crew",
+    body: "Add your crew on the Team page. Then create a project and place people on the calendar.",
     link: "/guide",
     entityType: "workspace",
     entityId: null,
@@ -184,7 +184,7 @@ async function main() {
     UNION ALL SELECT 'assignments', COUNT(*)::text FROM project_assignments
   `);
 
-  console.log("[seed] Production team workspace ready:");
+  console.log("[seed] CrewFlow workspace ready:");
   for (const row of counts.rows) console.log(`   ${row.table_name.padEnd(14)} ${row.count}`);
   if (PASSWORD_FROM_ENV) {
     console.log(`[seed] Sign in as ${ADMIN_EMAIL} with the password in SEED_ADMIN_PASSWORD.`);

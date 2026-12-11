@@ -157,7 +157,7 @@ function NotificationsCard({ settings }: { settings: SettingsPayload }) {
     {
       key: "dailyDigest",
       title: "Daily digest",
-      description: "A morning summary of productions starting and team availability.",
+      description: "A morning summary of projects starting and team availability.",
     },
   ];
 
@@ -188,7 +188,7 @@ function NotificationsCard({ settings }: { settings: SettingsPayload }) {
           </label>
         ))}
         <div className="flex items-end justify-between gap-3">
-          <Field label="Reminder lead time" hint="Days before a production start to send a reminder.">
+          <Field label="Reminder lead time" hint="Days before a project starts to send a reminder.">
             <Select
               value={String(prefs.reminderDays)}
               onChange={(event) =>

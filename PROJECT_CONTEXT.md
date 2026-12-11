@@ -332,6 +332,7 @@ Entries from 1.1.0 onward start with the app version (see Conventions).
 
 ### 2.0.0 — 2026-12-11 — CrewFlow: rename, environments and password controls (M1)
 - Renamed ProductionFlow to **CrewFlow** everywhere (app name, manifest, exports, ICS ids, package name); no company branding in the product. Existing local databases keep working: set `PGLITE_DATA_DIR` to the old directory.
+- Page titles, empty states, the onboarding notification and permission labels now use crew and project wording ("Crew Calendar", "Crew", "New project") instead of "Production Calendar" / "Production team" / "production". Real job titles (Production Manager, Production Coordinator) and the "In Production" status are unchanged.
 - **Environments:** `APP_ENV` = local / demo / live (`src/lib/env.ts`). Local and Demo show a badge in the top bar, login and setup pages, and Demo prefixes the tab title. Live refuses to start without `DATABASE_URL` and a real `AUTH_SECRET` (`src/server/config.ts`), and seed/reset refuse to run (`scripts/env-guard.ts`). See `ENVIRONMENTS.md`.
 - **Security headers:** X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, HSTS; `X-Powered-By` removed.
 - **First-run setup** (`/setup`): an empty workspace asks the first person for the organisation name and their own admin login. Serialised with an advisory lock and closed once any user exists.

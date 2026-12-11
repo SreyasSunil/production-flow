@@ -276,7 +276,7 @@ export default function ProjectDetailPage() {
         <StatCard
           label="Timeline progress"
           value={`${through}%`}
-          hint={through >= 100 ? "Production period complete" : "Elapsed to today"}
+          hint={through >= 100 ? "Project period complete" : "Elapsed to today"}
           icon={<Clock />}
           accent="sky"
         />
@@ -312,7 +312,7 @@ export default function ProjectDetailPage() {
           <div className="grid gap-4 lg:grid-cols-3">
             <Card className="lg:col-span-2">
               <CardHeader>
-                <CardTitle>Production brief</CardTitle>
+                <CardTitle>Project brief</CardTitle>
                 <CardDescription>Scope, staging notes and internal handover information</CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
@@ -321,7 +321,7 @@ export default function ProjectDetailPage() {
                     Description
                   </div>
                   <p className="whitespace-pre-line text-[13px] leading-relaxed text-slate-600">
-                    {project.description || "No production description has been added yet."}
+                    {project.description || "No project description has been added yet."}
                   </p>
                 </div>
                 <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
@@ -433,7 +433,7 @@ export default function ProjectDetailPage() {
               <CardHeader className="flex-row items-center justify-between">
                 <div>
                   <CardTitle>Recent team activity</CardTitle>
-                  <CardDescription>Changes to this production&apos;s assignments</CardDescription>
+                  <CardDescription>Changes to this project&apos;s assignments</CardDescription>
                 </div>
                 <button
                   type="button"
@@ -452,7 +452,7 @@ export default function ProjectDetailPage() {
               <CardHeader className="flex-row items-center justify-between">
                 <div>
                   <CardTitle>Milestones</CardTitle>
-                  <CardDescription>Delivery checkpoints for this production</CardDescription>
+                  <CardDescription>Delivery checkpoints for this project</CardDescription>
                 </div>
                 <button
                   type="button"
@@ -561,7 +561,7 @@ export default function ProjectDetailPage() {
                           <div>
                             <CardTitle>{requirement.designationName}</CardTitle>
                             <CardDescription>
-                              {requirement.isManagerial ? "Managerial role" : "Production team"}
+                              {requirement.isManagerial ? "Managerial role" : "Crew"}
                             </CardDescription>
                           </div>
                         </div>
@@ -680,7 +680,7 @@ export default function ProjectDetailPage() {
             <CardHeader>
               <CardTitle>Assignment history</CardTitle>
               <CardDescription>
-                Immutable record of every team change on this production. Entries cannot be edited or deleted.
+                Immutable record of every crew change on this project. Entries cannot be edited or deleted.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -700,7 +700,7 @@ export default function ProjectDetailPage() {
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent size="lg">
           <DialogHeader>
-            <DialogTitle>Edit production</DialogTitle>
+            <DialogTitle>Edit project</DialogTitle>
             <DialogDescription>Update the timeline, client details and staffing plan.</DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -776,7 +776,7 @@ export default function ProjectDetailPage() {
         title="Remove team member?"
         description={
           cancelTarget
-            ? `${cancelTarget.employeeName} will be marked cancelled on this production. The original allocation and this change stay in history permanently.`
+            ? `${cancelTarget.employeeName} will be marked cancelled on this project. The original allocation and this change stay in history permanently.`
             : undefined
         }
         confirmLabel="Remove from project"
@@ -813,7 +813,7 @@ export default function ProjectDetailPage() {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title="Delete this project?"
-        description="This permanently removes the production, its assignments, milestones and change history. Archive instead if you might need the record."
+        description="This permanently removes the project, its assignments, milestones and change history. Archive instead if you might need the record."
         confirmLabel="Delete project"
         destructive
         pending={deleteMutation.isPending}

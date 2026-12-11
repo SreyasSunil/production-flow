@@ -40,7 +40,7 @@ export default function OverviewPage() {
       <PageHeader
         eyebrow={formatDate(todayDateOnly(), "EEEE, dd MMMM yyyy")}
         title={`${greeting}, ${user.name.split(" ")[0]}`}
-        description="Your workspace at a glance — productions in flight, people on the floor and anything that needs attention."
+        description="Your workspace at a glance — projects in flight, crew on the floor and anything that needs attention."
         actions={
           <>
             <Link href="/calendar">
@@ -83,7 +83,7 @@ function OverviewBody({ data }: { data: OverviewStats }) {
     <>
       <div className="pf-stagger grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <StatCard
-          label="Active productions"
+          label="Active projects"
           value={kpis.activeProjects}
           hint={`${kpis.upcomingProjects} upcoming · ${kpis.completedProjects} completed`}
           icon={<FolderKanban />}
@@ -130,7 +130,7 @@ function OverviewBody({ data }: { data: OverviewStats }) {
         <Card className="xl:col-span-2">
           <CardHeader className="flex-row items-center justify-between">
             <div>
-              <CardTitle>Production volume</CardTitle>
+              <CardTitle>Project volume</CardTitle>
               <CardDescription>Projects and team assignments by month</CardDescription>
             </div>
             <Link href="/analytics" className="text-[11px] font-medium text-indigo-600 hover:text-indigo-700">
@@ -145,7 +145,7 @@ function OverviewBody({ data }: { data: OverviewStats }) {
         <Card>
           <CardHeader>
             <CardTitle>Status mix</CardTitle>
-            <CardDescription>Where your productions currently sit</CardDescription>
+            <CardDescription>Where your projects currently sit</CardDescription>
           </CardHeader>
           <CardContent>
             {statusBreakdown.length ? (
@@ -161,7 +161,7 @@ function OverviewBody({ data }: { data: OverviewStats }) {
         <Card className="xl:col-span-2">
           <CardHeader className="flex-row items-center justify-between">
             <div>
-              <CardTitle>Productions in flight</CardTitle>
+              <CardTitle>Projects in flight</CardTitle>
               <CardDescription>Live now and starting soon</CardDescription>
             </div>
             <Link href="/projects" className="text-[11px] font-medium text-indigo-600 hover:text-indigo-700">
@@ -170,7 +170,7 @@ function OverviewBody({ data }: { data: OverviewStats }) {
           </CardHeader>
           <CardContent>
             {[...liveProjects, ...upcoming].length === 0 ? (
-              <EmptyState compact icon={<FolderKanban />} title="No productions scheduled" description="Create a project to start planning." />
+              <EmptyState compact icon={<FolderKanban />} title="No projects scheduled" description="Create a project to start planning." />
             ) : (
               <div className="flex flex-col divide-y divide-slate-100">
                 {[...liveProjects, ...upcoming].slice(0, 6).map((project) => {

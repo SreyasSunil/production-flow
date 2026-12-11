@@ -161,7 +161,7 @@ export function ProjectForm({
             ))}
           </Select>
         </Field>
-        <Field label="Production type">
+        <Field label="Project type">
           <Select value={form.projectType} onChange={(event) => set("projectType", event.target.value as ProjectType)}>
             {PROJECT_TYPES.map((type) => (
               <option key={type} value={type}>
@@ -252,7 +252,7 @@ export function ProjectForm({
       <div className="flex flex-col gap-2">
         {staffing.length === 0 ? (
           <p className="text-[11px] text-slate-500">
-            Add the designations this production needs. Open positions are calculated against actual
+            Add the designations this project needs. Open positions are calculated against actual
             assignments.
           </p>
         ) : null}
