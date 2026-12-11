@@ -2,6 +2,8 @@ import { and, asc, count, desc, eq, gte, ilike, inArray, lte, ne, or, sql } from
 import type { SQL } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
 import {
+  branches,
+  crewLevels,
   departments,
   designations,
   employeeAvailability,
@@ -17,8 +19,10 @@ import { writeAudit } from "@/server/events";
 import { selectAssignments } from "@/server/repository";
 import { listHistory } from "@/server/services/history";
 import { listAssets, listDocuments } from "@/server/services/employee-records";
+import { listVisas } from "@/server/services/visas";
+import { assertCrewAccess, assertScopeAllows, crewScopeCondition } from "@/server/scope";
 import { todayDateOnly, daysInclusive, addDaysOnly } from "@/lib/dates";
-import type { AvailabilityRow, EmployeeDetail, EmployeeSummary, Paginated } from "@/lib/types";
+import type { AvailabilityRow, CrewType, EmployeeDetail, EmployeeSummary, Paginated } from "@/lib/types";
 
 type RequestMeta = { ip?: string | null; userAgent?: string | null };
 
@@ -37,6 +41,13 @@ function employeeColumns() {
     departmentId: departments.id,
     departmentName: departments.name,
     departmentColor: departments.color,
+    branchId: employees.branchId,
+    branchName: branches.name,
+    branchCode: branches.code,
+    crewType: employees.crewType,
+    levelId: crewLevels.id,
+    levelName: crewLevels.name,
+    levelRank: crewLevels.rank,
     status: employees.status,
     employmentType: employees.employmentType,
     weeklyCapacityHours: employees.weeklyCapacityHours,
@@ -66,6 +77,13 @@ type EmployeeBase = {
   departmentId: string;
   departmentName: string;
   departmentColor: string;
+  branchId: string | null;
+  branchName: string | null;
+  branchCode: string | null;
+  crewType: CrewType;
+  levelId: string | null;
+  levelName: string | null;
+  levelRank: number | null;
   status: "active" | "on_leave" | "inactive";
   employmentType: string;
   weeklyCapacityHours: number;
@@ -150,6 +168,13 @@ async function enrich(db: AppDatabase, rows: EmployeeBase[]): Promise<EmployeeSu
       departmentId: row.departmentId,
       departmentName: row.departmentName,
       departmentColor: row.departmentColor,
+      branchId: row.branchId,
+      branchName: row.branchName,
+      branchCode: row.branchCode,
+      crewType: row.crewType,
+      levelId: row.levelId,
+      levelName: row.levelName,
+      levelRank: row.levelRank,
       status: row.status,
       employmentType: row.employmentType,
       weeklyCapacityHours: row.weeklyCapacityHours,
@@ -172,16 +197,22 @@ async function enrich(db: AppDatabase, rows: EmployeeBase[]): Promise<EmployeeSu
 
 export async function listEmployees(
   db: AppDatabase,
+  user: AuthUser,
   filters: {
     q?: string;
     departmentId?: string;
     designationId?: string;
+    branchId?: string;
+    levelId?: string;
+    crewType?: string;
     status?: string;
     page: number;
     pageSize: number;
   },
 ): Promise<Paginated<EmployeeSummary>> {
   const conditions: SQL[] = [];
+  const scope = crewScopeCondition(user);
+  if (scope) conditions.push(scope);
   if (filters.q) {
     const term = `%${filters.q}%`;
     conditions.push(
@@ -196,6 +227,9 @@ export async function listEmployees(
   }
   if (filters.departmentId) conditions.push(eq(employees.departmentId, filters.departmentId));
   if (filters.designationId) conditions.push(eq(employees.designationId, filters.designationId));
+  if (filters.branchId) conditions.push(eq(employees.branchId, filters.branchId));
+  if (filters.levelId) conditions.push(eq(designations.levelId, filters.levelId));
+  if (filters.crewType) conditions.push(eq(employees.crewType, filters.crewType as never));
   if (filters.status) conditions.push(inArray(employees.status, filters.status.split(",") as never));
   const where = conditions.length ? and(...conditions) : undefined;
 
@@ -211,8 +245,11 @@ export async function listEmployees(
     .from(employees)
     .innerJoin(designations, eq(designations.id, employees.designationId))
     .innerJoin(departments, eq(departments.id, employees.departmentId))
+    .leftJoin(branches, eq(branches.id, employees.branchId))
+    .leftJoin(crewLevels, eq(crewLevels.id, designations.levelId))
     .where(where)
-    .orderBy(asc(employees.firstName))
+    // Most senior first, so each department reads top-down like its hierarchy.
+    .orderBy(sql`${crewLevels.rank} asc nulls last`, asc(employees.firstName), asc(employees.lastName))
     .limit(filters.pageSize)
     .offset((filters.page - 1) * filters.pageSize);
 
@@ -230,22 +267,26 @@ export async function getEmployeeDetail(
   user: AuthUser,
   id: string,
 ): Promise<EmployeeDetail> {
+  await assertCrewAccess(db, user, id);
   const [row] = await db
     .select(employeeColumns())
     .from(employees)
     .innerJoin(designations, eq(designations.id, employees.designationId))
     .innerJoin(departments, eq(departments.id, employees.departmentId))
+    .leftJoin(branches, eq(branches.id, employees.branchId))
+    .leftJoin(crewLevels, eq(crewLevels.id, designations.levelId))
     .where(eq(employees.id, id))
     .limit(1);
-  if (!row) throw new NotFoundError("Employee not found.");
+  if (!row) throw new NotFoundError("Crew member not found.");
 
-  const [summary, assignments, availability, history, documents, assets] = await Promise.all([
+  const [summary, assignments, availability, history, documents, assets, visas] = await Promise.all([
     enrich(db, [row as EmployeeBase]),
     selectAssignments(db, { where: eq(projectAssignments.employeeId, id) }),
     listAvailability(db, { employeeId: id, from: addDaysOnly(todayDateOnly(), -365), to: addDaysOnly(todayDateOnly(), 365) }),
     listHistory(db, user, { employeeId: id, page: 1, pageSize: 40 }),
     listDocuments(db, user, id),
     listAssets(db, id),
+    listVisas(db, user, id),
   ]);
 
   const pastProjectsMap = new Map<string, { projectId: string; projectName: string; projectCode: string; startDate: string; endDate: string }>();
@@ -265,6 +306,7 @@ export async function getEmployeeDetail(
     ...summary[0],
     documents,
     assets,
+    visas,
     assignments,
     availability,
     history: history.items,
@@ -291,16 +333,18 @@ export async function createEmployee(
     email: string;
     departmentId: string;
     designationId: string;
+    branchId: string;
     skillIds?: string[];
   },
   meta: RequestMeta = {},
 ): Promise<EmployeeDetail> {
+  assertScopeAllows(user, { departmentId: input.departmentId, branchId: input.branchId });
   const existing = await db
     .select({ id: employees.id })
     .from(employees)
     .where(eq(employees.email, input.email))
     .limit(1);
-  if (existing.length) throw new ConflictError("A team member with this email already exists.");
+  if (existing.length) throw new ConflictError("A crew member with this email already exists.");
 
   const code = (input.employeeCode as string | undefined) ?? (await generateEmployeeCode(db));
 
@@ -316,6 +360,8 @@ export async function createEmployee(
         phone: (input.phone as string | null) ?? null,
         designationId: input.designationId,
         departmentId: input.departmentId,
+        branchId: input.branchId,
+        crewType: (input.crewType as "staff") ?? "staff",
         status: (input.status as "active") ?? "active",
         employmentType: (input.employmentType as "full_time") ?? "full_time",
         weeklyCapacityHours: (input.weeklyCapacityHours as number) ?? 40,
@@ -388,8 +434,14 @@ export async function updateEmployee(
   patch: Record<string, unknown> & { skillIds?: string[] },
   meta: RequestMeta = {},
 ): Promise<EmployeeDetail> {
+  await assertCrewAccess(db, user, id);
   const [current] = await db.select().from(employees).where(eq(employees.id, id)).limit(1);
-  if (!current) throw new NotFoundError("Employee not found.");
+  if (!current) throw new NotFoundError("Crew member not found.");
+  const nextDepartmentId = (patch.departmentId as string) ?? current.departmentId;
+  const nextBranchId = patch.branchId !== undefined ? (patch.branchId as string | null) : current.branchId;
+  if (nextDepartmentId !== current.departmentId || nextBranchId !== current.branchId) {
+    assertScopeAllows(user, { departmentId: nextDepartmentId, branchId: nextBranchId });
+  }
   if (patch.status === "inactive" && current.status !== "inactive") {
     await assertNoUpcomingBookings(db, id, `${current.firstName} ${current.lastName}`);
   }
@@ -404,7 +456,9 @@ export async function updateEmployee(
         email: (patch.email as string) ?? current.email,
         phone: patch.phone !== undefined ? (patch.phone as string | null) : current.phone,
         designationId: (patch.designationId as string) ?? current.designationId,
-        departmentId: (patch.departmentId as string) ?? current.departmentId,
+        departmentId: nextDepartmentId,
+        branchId: nextBranchId,
+        crewType: (patch.crewType as "staff") ?? current.crewType,
         status: (patch.status as "active") ?? current.status,
         employmentType: (patch.employmentType as "full_time") ?? current.employmentType,
         weeklyCapacityHours: (patch.weeklyCapacityHours as number) ?? current.weeklyCapacityHours,
@@ -457,8 +511,9 @@ export async function deactivateEmployee(
   id: string,
   meta: RequestMeta = {},
 ) {
+  await assertCrewAccess(db, user, id);
   const [current] = await db.select().from(employees).where(eq(employees.id, id)).limit(1);
-  if (!current) throw new NotFoundError("Employee not found.");
+  if (!current) throw new NotFoundError("Crew member not found.");
 
   const [assignmentCount] = await db
     .select({ total: count() })
@@ -507,8 +562,11 @@ export async function deactivateEmployee(
 export async function listAvailability(
   db: AppDatabase,
   filters: { employeeId?: string; from?: string; to?: string },
+  user?: Pick<AuthUser, "crewScope">,
 ): Promise<AvailabilityRow[]> {
   const conditions: SQL[] = [];
+  const scope = user ? crewScopeCondition(user) : undefined;
+  if (scope) conditions.push(scope);
   if (filters.employeeId) conditions.push(eq(employeeAvailability.employeeId, filters.employeeId));
   if (filters.from) conditions.push(gte(employeeAvailability.endDate, filters.from));
   if (filters.to) conditions.push(lte(employeeAvailability.startDate, filters.to));
@@ -557,6 +615,7 @@ export async function createAvailability(
   },
   meta: RequestMeta = {},
 ) {
+  await assertCrewAccess(db, user, input.employeeId);
   if (input.startDate > input.endDate) {
     throw new ConflictError("Availability end date must be on or after the start date.");
   }
@@ -591,6 +650,13 @@ export async function deleteAvailability(
   id: string,
   meta: RequestMeta = {},
 ) {
+  const [current] = await db
+    .select({ employeeId: employeeAvailability.employeeId })
+    .from(employeeAvailability)
+    .where(eq(employeeAvailability.id, id))
+    .limit(1);
+  if (!current) throw new NotFoundError("Availability block not found.");
+  await assertCrewAccess(db, user, current.employeeId);
   await db.delete(employeeAvailability).where(eq(employeeAvailability.id, id));
   await writeAudit(db, {
     actorId: user.id,

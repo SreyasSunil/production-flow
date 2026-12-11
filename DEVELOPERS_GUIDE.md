@@ -184,7 +184,8 @@ Calendar conflict indicators are computed in memory for display; writes always r
 - `syncRoles(db)` in `src/server/roles-sync.ts` runs from `scripts/migrate.ts` and `scripts/seed.ts`. It is idempotent: upserts the catalog, creates missing default roles, gives Super Admin every key, and moves users off `LEGACY_ROLE_KEYS` to Higher Authority before deleting those roles. When you add a permission, decide whether HOD (`WORKFLOW_PERMISSIONS`) or Higher Authority (`VIEW_PERMISSIONS`) gets it; existing databases pick up new keys for Super Admin on the next migrate, other roles via the admin screen.
 - Checks: `requireApiPermission(key)` in routes; `can(user, key)` client-side for UI only.
 - Project scope: all three login roles are global (`isGlobalRole`). The scoped path (projects a user created or is staffed on, managerial designation for managerial actions) is kept for any custom role added later.
-- Sensitive data: `employees.view_sensitive` shows document numbers in full; otherwise `maskNumber()` in `src/server/services/employee-records.ts` returns `•••• ` plus the last four characters. Never put document numbers in audit metadata.
+- Sensitive data: document and visa numbers are not stored. `employees.view_sensitive` decides whether OneDrive links are returned (`visibleLink()` in `src/server/services/employee-records.ts`); without it the API sends `link: null, linkHidden: true`. Never put links in audit metadata.
+- Crew scope: `AuthUser.crewScope` holds the login's department and branch ids (`null` = all; Super Admin is always all). Use `crewScopeCondition(user)` in queries over `employees`, and `assertCrewAccess(db, user, employeeId)` before reading or changing anything that belongs to one crew member: out-of-scope crew throw "Crew member not found." so their existence isn't revealed. Any new crew-facing query must apply one of them.
 - Never trust IDs or permissions from the client — always re-check server-side.
 
 ---
@@ -238,7 +239,8 @@ Required coverage:
 
 - **Scheduling:** clean allocation, double-booking, cancelled rows ignored, leave/availability, inactive team members, outside-project warning, edit exclusion, role mismatch.
 - **Authorization:** exactly three login roles, full super-admin catalog, `admin.*` only for Super Admin, HOD workflow rights, Higher Authority read-only and masked, global-role policy, project visibility, managerial access, unknown project. `roles-sync.test.ts` covers retiring legacy roles.
-- **Employee records:** document expiry status, masking and audit redaction, expiring list, asset return audit and date validation.
+- **Employee records:** document expiry status, link hiding and audit redaction, expiring list, asset return audit and date validation.
+- **Crew records:** branch/department scope, out-of-scope = not found, visa due date and alert window, expiry from validity, delete guards for in-use branches and visa types, level reorder and seniority sort, job title uniqueness per department.
 - **Passwords and setup:** own change, admin reset, forced change, first-run setup once only, Live config and seed guards.
 - **History integrity:** event per mutation with original values retained, conflict block + authorized override, override permission rejection, DB-level immutability for both tables.
 

@@ -1,0 +1,1 @@
+ALTER TABLE "employee_documents" DROP COLUMN "number";

@@ -1,8 +1,10 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
 import type { AuthUser } from "@/lib/auth";
 import {
+  branches,
   clients,
+  crewLevels,
   departments,
   designations,
   employees,
@@ -11,14 +13,28 @@ import {
   skills,
   users,
   venues,
+  visaTypes,
 } from "@/server/db/schema";
 import { visibleProjectCondition } from "@/server/authz";
+import { crewScopeCondition } from "@/server/scope";
 
 export async function getLookups(db: AppDatabase, user: AuthUser) {
   const projectWhere = visibleProjectCondition(db, user) ?? undefined;
 
-  const [projectRows, employeeRows, designationRows, departmentRows, clientRows, venueRows, skillRows, userRows, roleRows] =
-    await Promise.all([
+  const [
+    projectRows,
+    employeeRows,
+    designationRows,
+    departmentRows,
+    clientRows,
+    venueRows,
+    skillRows,
+    userRows,
+    roleRows,
+    branchRows,
+    levelRows,
+    visaTypeRows,
+  ] = await Promise.all([
       db
         .select({
           id: projects.id,
@@ -45,10 +61,14 @@ export async function getLookups(db: AppDatabase, user: AuthUser) {
           designationName: designations.name,
           departmentId: employees.departmentId,
           departmentName: departments.name,
+          branchId: employees.branchId,
+          crewType: employees.crewType,
         })
         .from(employees)
         .innerJoin(designations, eq(designations.id, employees.designationId))
         .innerJoin(departments, eq(departments.id, employees.departmentId))
+        // Pickers only offer crew this login looks after.
+        .where(crewScopeCondition(user))
         .orderBy(asc(employees.firstName)),
       db
         .select({
@@ -57,9 +77,14 @@ export async function getLookups(db: AppDatabase, user: AuthUser) {
           color: designations.color,
           category: designations.category,
           isManagerial: designations.isManagerial,
+          departmentId: designations.departmentId,
+          levelId: designations.levelId,
+          levelName: crewLevels.name,
+          levelRank: crewLevels.rank,
         })
         .from(designations)
-        .orderBy(asc(designations.name)),
+        .leftJoin(crewLevels, eq(crewLevels.id, designations.levelId))
+        .orderBy(sql`${crewLevels.rank} asc nulls last`, asc(designations.name)),
       db
         .select({ id: departments.id, name: departments.name, code: departments.code, color: departments.color })
         .from(departments)
@@ -72,6 +97,25 @@ export async function getLookups(db: AppDatabase, user: AuthUser) {
       db.select({ id: skills.id, name: skills.name, category: skills.category }).from(skills).orderBy(asc(skills.name)),
       db.select({ id: users.id, name: users.name, email: users.email }).from(users).orderBy(asc(users.name)),
       db.select({ id: roles.id, key: roles.key, name: roles.name, rank: roles.rank }).from(roles).orderBy(asc(roles.rank)),
+      db
+        .select({ id: branches.id, name: branches.name, code: branches.code, color: branches.color, isActive: branches.isActive })
+        .from(branches)
+        .orderBy(asc(branches.name)),
+      db
+        .select({ id: crewLevels.id, name: crewLevels.name, rank: crewLevels.rank, color: crewLevels.color })
+        .from(crewLevels)
+        .orderBy(asc(crewLevels.rank)),
+      db
+        .select({
+          id: visaTypes.id,
+          name: visaTypes.name,
+          country: visaTypes.country,
+          validityDays: visaTypes.validityDays,
+          alertDays: visaTypes.alertDays,
+          isActive: visaTypes.isActive,
+        })
+        .from(visaTypes)
+        .orderBy(asc(visaTypes.name)),
     ]);
 
   return {
@@ -92,6 +136,11 @@ export async function getLookups(db: AppDatabase, user: AuthUser) {
     skills: skillRows,
     users: userRows,
     roles: roleRows,
+    branches: branchRows,
+    levels: levelRows,
+    visaTypes: visaTypeRows,
+    /** The viewer's own scope, so forms can offer only departments and branches they may use. */
+    crewScope: user.crewScope,
   };
 }
 

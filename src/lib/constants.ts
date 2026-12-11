@@ -287,6 +287,19 @@ export const EMPLOYMENT_TYPE_LABELS: Record<string, string> = {
   freelance: "Freelance",
 };
 
+export const CREW_TYPE_LABELS: Record<string, string> = {
+  staff: "Staff",
+  freelancer: "Freelancer",
+  mission_visa: "Mission visa",
+  other: "Other",
+};
+export const CREW_TYPES = Object.keys(CREW_TYPE_LABELS);
+
+export const VISA_ENTRY_LABELS: Record<string, string> = {
+  single: "Single entry",
+  multiple: "Multiple entry",
+};
+
 export const MILESTONE_PHASE_META: Record<string, { label: string; color: string }> = {
   load_in: { label: "Load-in", color: "#0ea5e9" },
   setup: { label: "Setup", color: "#8b5cf6" },
@@ -316,6 +329,8 @@ export const DOCUMENT_TYPE_LABELS: Record<string, string> = {
   other: "Other document",
 };
 export const DOCUMENT_TYPES = Object.keys(DOCUMENT_TYPE_LABELS);
+/** Visas now have their own records with admin-defined rules; "visa" documents stay readable for older data only. */
+export const NEW_DOCUMENT_TYPES = DOCUMENT_TYPES.filter((type) => type !== "visa");
 /** Identity & residency documents; the rest are licences and certifications. */
 export const IDENTITY_DOCUMENT_TYPES = ["emirates_id", "visa", "passport", "labour_card"];
 /** Documents expiring within this many days are flagged. */

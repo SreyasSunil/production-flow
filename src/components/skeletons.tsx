@@ -107,7 +107,7 @@ export function TableSkeleton({ rows = 6 }: { rows?: number }) {
   );
 }
 
-/** Team member cards: avatar, name, email, chips, three figures and a utilisation bar. */
+/** Crew member cards: avatar, name, email, chips, three figures and a utilisation bar. */
 export function PersonCardGridSkeleton({ count = 6 }: { count?: number }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

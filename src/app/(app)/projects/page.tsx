@@ -563,7 +563,7 @@ function DuplicateDialog({
             </Field>
             <label className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2.5 text-xs text-slate-700">
               <span>
-                Copy team assignments
+                Copy crew assignments
                 <span className="mt-0.5 block text-[10px] text-slate-400">
                   Conflicts are not auto-overridden; review staffing after cloning.
                 </span>

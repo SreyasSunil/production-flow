@@ -3,13 +3,14 @@ import type { SQL } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
 import type { AuthUser } from "@/lib/auth";
 import { clients, employees, designations, projects } from "@/server/db/schema";
+import { crewScopeCondition } from "@/server/scope";
 import { visibleProjectCondition } from "@/server/authz";
 import type { SearchResults } from "@/lib/types";
 
 const PAGES: Array<{ href: string; label: string; keywords: string }> = [
   { href: "/calendar", label: "Crew Calendar", keywords: "schedule timeline week month team" },
   { href: "/projects", label: "Projects", keywords: "productions shows events clients venues" },
-  { href: "/team", label: "Team", keywords: "people employees staff availability designations" },
+  { href: "/team", label: "Crew", keywords: "people employees staff availability designations" },
   { href: "/history", label: "History", keywords: "audit changelog events log changes" },
   { href: "/guide", label: "Quick start", keywords: "help how to setup onboarding guide" },
   { href: "/settings", label: "Settings", keywords: "workspace notifications profile password" },
@@ -65,12 +66,15 @@ export async function globalSearch(
           .from(employees)
           .innerJoin(designations, eq(designations.id, employees.designationId))
           .where(
-            or(
+            and(
+              crewScopeCondition(user),
+              or(
               ilike(employees.firstName, like),
               ilike(employees.lastName, like),
               ilike(employees.email, like),
               ilike(employees.employeeCode, like),
               ilike(designations.name, like),
+              ),
             ),
           )
           .orderBy(employees.firstName)

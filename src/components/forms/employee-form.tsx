@@ -7,7 +7,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { ColorField, FormActions, FormError, FormGrid, SectionLabel } from "@/components/forms/form-utils";
 import { apiFetch, ApiError, queryKeys } from "@/lib/client";
 import { useLookups } from "@/lib/queries";
-import { EMPLOYEE_STATUS_META, EMPLOYMENT_TYPE_LABELS, type EmployeeStatus } from "@/lib/constants";
+import { CREW_TYPE_LABELS, CREW_TYPES, EMPLOYEE_STATUS_META, EMPLOYMENT_TYPE_LABELS, type EmployeeStatus } from "@/lib/constants";
 import type { EmployeeDetail } from "@/lib/types";
 
 const STATUSES = Object.keys(EMPLOYEE_STATUS_META) as Array<keyof typeof EMPLOYEE_STATUS_META>;
@@ -44,6 +44,8 @@ export function EmployeeForm({
     phone: employee?.phone ?? "",
     designationId: employee?.designationId ?? "",
     departmentId: employee?.departmentId ?? "",
+    branchId: employee?.branchId ?? "",
+    crewType: employee?.crewType ?? "staff",
     status: employee?.status ?? "active",
     employmentType: employee?.employmentType ?? "full_time",
     weeklyCapacityHours: employee?.weeklyCapacityHours ?? 40,
@@ -62,6 +64,28 @@ export function EmployeeForm({
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((previous) => ({ ...previous, [key]: value }));
   }
+
+  // Only offer departments and branches this login looks after (the server enforces the same rule).
+  const scope = lookups?.crewScope;
+  const departmentOptions = (lookups?.departments ?? []).filter(
+    (department) => !scope?.departmentIds || scope.departmentIds.includes(department.id) || department.id === employee?.departmentId,
+  );
+  const branchOptions = (lookups?.branches ?? []).filter(
+    (branch) =>
+      (branch.isActive || branch.id === employee?.branchId) &&
+      (!scope?.branchIds || scope.branchIds.includes(branch.id) || branch.id === employee?.branchId),
+  );
+  // Titles for the chosen department, plus titles shared by every department. Sorted by level.
+  const designationOptions = (lookups?.designations ?? []).filter(
+    (designation) =>
+      !designation.departmentId || designation.departmentId === form.departmentId || designation.id === form.designationId,
+  );
+
+  // A single option is picked for the user, so a one-branch company never has to think about branches.
+  React.useEffect(() => {
+    if (!employee && !form.branchId && branchOptions.length === 1) set("branchId", branchOptions[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branchOptions.length]);
 
   const mutation = useMutation<{ id?: string }>({
     mutationFn: () => {
@@ -97,7 +121,7 @@ export function EmployeeForm({
             Object.fromEntries(caught.details.filter((detail) => detail.path).map((detail) => [detail.path!, detail.message])),
           );
         }
-      } else setError("Unable to save this team member.");
+      } else setError("Unable to save this crew member.");
     },
   });
 
@@ -130,22 +154,64 @@ export function EmployeeForm({
             <Input value={form.employeeCode} onChange={(event) => set("employeeCode", event.target.value)} />
           </Field>
         ) : null}
-        <Field label="Designation" required error={fieldErrors.designationId}>
-          <Select value={form.designationId} onChange={(event) => set("designationId", event.target.value)}>
-            <option value="">Select designation</option>
-            {lookups?.designations.map((designation) => (
-              <option key={designation.id} value={designation.id}>
-                {designation.name}
+        <Field label="Department" required error={fieldErrors.departmentId}>
+          <Select
+            value={form.departmentId}
+            onChange={(event) => {
+              const departmentId = event.target.value;
+              const current = lookups?.designations.find((designation) => designation.id === form.designationId);
+              setForm((previous) => ({
+                ...previous,
+                departmentId,
+                // A title that belongs to another department no longer fits; shared titles stay.
+                designationId: current && current.departmentId && current.departmentId !== departmentId ? "" : previous.designationId,
+              }));
+            }}
+          >
+            <option value="">Select department</option>
+            {departmentOptions.map((department) => (
+              <option key={department.id} value={department.id}>
+                {department.name}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Department" required error={fieldErrors.departmentId}>
-          <Select value={form.departmentId} onChange={(event) => set("departmentId", event.target.value)}>
-            <option value="">Select department</option>
-            {lookups?.departments.map((department) => (
-              <option key={department.id} value={department.id}>
-                {department.name}
+        <Field
+          label="Job title"
+          required
+          error={fieldErrors.designationId}
+          hint={form.departmentId ? undefined : "Choose the department first to see its titles."}
+        >
+          <Select value={form.designationId} onChange={(event) => set("designationId", event.target.value)}>
+            <option value="">Select job title</option>
+            {designationOptions.map((designation) => (
+              <option key={designation.id} value={designation.id}>
+                {designation.name}
+                {designation.levelName ? ` · ${designation.levelName}` : ""}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field
+          label="Branch"
+          required
+          error={fieldErrors.branchId}
+          hint={branchOptions.length === 0 ? "No branches yet. An admin adds them in Administration → Crew setup." : undefined}
+        >
+          <Select value={form.branchId} onChange={(event) => set("branchId", event.target.value)}>
+            <option value="">Select branch</option>
+            {branchOptions.map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {branch.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Crew type" hint="Staff, freelancer or on a mission visa.">
+          <Select value={form.crewType} onChange={(event) => set("crewType", event.target.value as typeof form.crewType)}>
+            {CREW_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {CREW_TYPE_LABELS[type]}
               </option>
             ))}
           </Select>
@@ -175,7 +241,7 @@ export function EmployeeForm({
         </Field>
       </FormGrid>
       <p className="-mt-1 text-[11px] text-slate-500">
-        Emirates ID, visa, passport and licences are added on the profile&apos;s Documents tab after saving.
+        After saving, add visas on the profile&apos;s Visas tab, and ID, passport and licences on the Documents tab.
       </p>
 
       <SectionLabel>Employment</SectionLabel>
@@ -250,7 +316,7 @@ export function EmployeeForm({
         </div>
       </FormGrid>
 
-      <FormActions onCancel={onCancel} pending={mutation.isPending} submitLabel={employee ? "Save changes" : "Add team member"} />
+      <FormActions onCancel={onCancel} pending={mutation.isPending} submitLabel={employee ? "Save changes" : "Add crew member"} />
     </form>
   );
 }

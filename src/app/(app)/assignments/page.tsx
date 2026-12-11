@@ -90,7 +90,7 @@ export default function AssignmentsPage() {
     mutationFn: (payload: { id: string; reason: string }) =>
       apiFetch(`/api/assignments/${payload.id}`, { method: "DELETE", body: { reason: payload.reason } }),
     onSuccess: () => {
-      toast.success("Team member removed. The change is recorded in history.");
+      toast.success("Crew member removed. The change is recorded in history.");
       invalidateAssignments(queryClient);
       setCancelTarget(null);
     },
@@ -118,7 +118,7 @@ export default function AssignmentsPage() {
       <PageHeader
         eyebrow="People & scheduling"
         title="Assignments"
-        description="Every team allocation across all projects, with live conflict detection and full change tracking."
+        description="Every crew allocation across all projects, with live conflict detection and full change tracking."
         actions={
           <>
             {projectId ? (
@@ -152,7 +152,7 @@ export default function AssignmentsPage() {
                   setSearch(event.target.value);
                   setPage(1);
                 }}
-                placeholder="Search team, projects or notes…"
+                placeholder="Search crew, projects or notes…"
                 className="pl-9"
               />
             </div>
@@ -291,7 +291,7 @@ export default function AssignmentsPage() {
             description={
               hasFilters
                 ? "Adjust or clear the filters to see more allocations."
-                : "Schedule team members on a project to start building the calendar."
+                : "Schedule crew members on a project to start building the calendar."
             }
             action={
               hasFilters ? (
@@ -480,7 +480,7 @@ function BulkAssignDialog({
         },
       }),
     onSuccess: () => {
-      toast.success(`${selected.length} team member${selected.length === 1 ? "" : "s"} scheduled.`);
+      toast.success(`${selected.length} crew member${selected.length === 1 ? "" : "s"} scheduled.`);
       onDone();
     },
     onError: (caught) => {
@@ -499,7 +499,7 @@ function BulkAssignDialog({
             setError(null);
             if (!projectId) return setError("Select a project.");
             if (!designationId) return setError("Select the role for this allocation.");
-            if (!selected.length) return setError("Select at least one team member.");
+            if (!selected.length) return setError("Select at least one crew member.");
             if (startDate > endDate) return setError("End date must be on or after the start date.");
             if (override && overrideReason.trim().length < 10)
               return setError("Explain the conflict override (at least 10 characters).");
@@ -507,7 +507,7 @@ function BulkAssignDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>Bulk assign team</DialogTitle>
+            <DialogTitle>Bulk assign crew</DialogTitle>
             <DialogDescription>
               Allocate several people to the same project, role and date range in one pass.
             </DialogDescription>
@@ -555,14 +555,14 @@ function BulkAssignDialog({
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  <Users className="h-3.5 w-3.5" /> team ({selected.length} selected)
+                  <Users className="h-3.5 w-3.5" /> crew ({selected.length} selected)
                 </span>
                 <div className="relative w-56">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <Input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Filter team members…"
+                    placeholder="Filter crew members…"
                     className="h-7 pl-8 text-[11px]"
                   />
                 </div>
@@ -592,7 +592,7 @@ function BulkAssignDialog({
                   );
                 })}
                 {candidates.length === 0 ? (
-                  <p className="col-span-full px-3 py-6 text-center text-xs text-slate-500">No team members match that filter.</p>
+                  <p className="col-span-full px-3 py-6 text-center text-xs text-slate-500">No crew members match that filter.</p>
                 ) : null}
               </div>
             </div>
@@ -626,7 +626,7 @@ function BulkAssignDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? "Allocating…" : `Schedule ${selected.length || ""} team members`}
+              {mutation.isPending ? "Allocating…" : `Schedule ${selected.length || ""} crew members`}
             </Button>
           </div>
         </form>

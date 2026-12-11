@@ -5,10 +5,10 @@ import { requestMeta } from "@/lib/auth";
 import { createAsset, listAssets } from "@/server/services/employee-records";
 
 export const GET = api(async (_req, ctx: RouteContext) => {
-  await requireApiPermission("employees.view");
+  const user = await requireApiPermission("employees.view");
   const { id } = await ctx.params;
   const db = await getDb();
-  return { items: await listAssets(db, id) };
+  return { items: await listAssets(db, id, user) };
 });
 
 export const POST = api(async (req, ctx: RouteContext) => {

@@ -35,28 +35,30 @@ describe("document expiry status", () => {
 });
 
 describe("employee documents", () => {
-  it("masks numbers without employees.view_sensitive and keeps them out of the audit log", async () => {
+  it("hides the OneDrive link without employees.view_sensitive and keeps it out of the audit log", async () => {
     const { db, fixtures } = ctx;
     const hod = { ...fixtures.superAdmin, permissions: ["employees.view_sensitive"] };
     const viewer = { ...fixtures.superAdmin, permissions: [] as string[] };
+    const link = "https://example.sharepoint.com/personal/crew/emirates-id-secret.pdf";
 
     await createDocument(db, hod, fixtures.activeEmployeeId, {
       type: "emirates_id",
-      number: "784-1990-1234567-1",
+      link,
       expiresOn: addDaysOnly(today, 20),
     });
 
     const [forHod] = await listDocuments(db, hod, fixtures.activeEmployeeId);
-    expect(forHod.number).toBe("784-1990-1234567-1");
+    expect(forHod.link).toBe(link);
+    expect(forHod.linkHidden).toBe(false);
     expect(forHod.status).toBe("expiring");
 
     const [forViewer] = await listDocuments(db, viewer, fixtures.activeEmployeeId);
-    expect(forViewer.numberMasked).toBe(true);
-    expect(forViewer.number).toBe("•••• 67-1");
+    expect(forViewer.linkHidden).toBe(true);
+    expect(forViewer.link).toBeNull();
 
     const [audit] = await db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(1);
     expect(audit.action).toBe("employee.document_added");
-    expect(JSON.stringify(audit)).not.toContain("1234567");
+    expect(JSON.stringify(audit)).not.toContain("emirates-id-secret");
   });
 
   it("lists expiring documents for active people only, soonest first", async () => {

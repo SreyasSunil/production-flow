@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BadgeCheck, IdCard, Pencil, Plus, Trash2 } from "lucide-react";
+import { BadgeCheck, ExternalLink, IdCard, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -13,18 +13,28 @@ import { FormActions, FormError, FormGrid } from "@/components/forms/form-utils"
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { apiFetch, ApiError, queryKeys } from "@/lib/client";
 import { formatDate } from "@/lib/dates";
-import { DOCUMENT_TYPE_LABELS, DOCUMENT_TYPES, IDENTITY_DOCUMENT_TYPES } from "@/lib/constants";
+import { DOCUMENT_TYPE_LABELS, IDENTITY_DOCUMENT_TYPES, NEW_DOCUMENT_TYPES } from "@/lib/constants";
 import type { DocumentStatus, EmployeeDocumentRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function DocumentStatusChip({ status, days }: { status: DocumentStatus; days: number | null }) {
+/** `reEntry` words the chip for a visa whose next deadline is its re-entry date, not its expiry. */
+export function DocumentStatusChip({
+  status,
+  days,
+  reEntry = false,
+}: {
+  status: DocumentStatus;
+  days: number | null;
+  reEntry?: boolean;
+}) {
+  const what = reEntry ? "Re-entry" : "Expires";
   const meta: Record<DocumentStatus, { label: string; className: string }> = {
     expired: {
-      label: days !== null ? `Expired ${Math.abs(days)}d ago` : "Expired",
+      label: days !== null ? `${reEntry ? "Re-entry passed" : "Expired"} ${Math.abs(days)}d ago` : "Expired",
       className: "bg-rose-50 text-rose-700 ring-rose-200",
     },
     expiring: {
-      label: days === 0 ? "Expires today" : `Expires in ${days}d`,
+      label: days === 0 ? `${what} today` : `${what} in ${days}d`,
       className: "bg-amber-50 text-amber-700 ring-amber-200",
     },
     valid: { label: "Valid", className: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
@@ -41,6 +51,23 @@ export function DocumentStatusChip({ status, days }: { status: DocumentStatus; d
       {label}
     </span>
   );
+}
+
+/** Opens the scan in OneDrive. People without access to document links see why it's missing instead. */
+export function FileLink({ link, hidden }: { link: string | null; hidden: boolean }) {
+  if (link) {
+    return (
+      <a
+        href={link}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline dark:text-indigo-300"
+      >
+        Open file <ExternalLink className="h-3 w-3" aria-hidden />
+      </a>
+    );
+  }
+  return <span>{hidden ? "File link hidden for your role" : "No file linked"}</span>;
 }
 
 export function documentName(document: Pick<EmployeeDocumentRow, "type" | "title">) {
@@ -99,7 +126,7 @@ export function DocumentsPanel({
                     <DocumentStatusChip status={doc.status} days={doc.daysToExpiry} />
                   </div>
                   <div className="mt-0.5 text-[11px] text-slate-500">
-                    {doc.number ? <span className="font-mono">{doc.number}</span> : "No number"}
+                    <FileLink link={doc.link} hidden={doc.linkHidden} />
                     {doc.expiresOn ? ` · expires ${formatDate(doc.expiresOn)}` : ""}
                     {doc.issuedOn ? ` · issued ${formatDate(doc.issuedOn)}` : ""}
                     {doc.notes ? ` · ${doc.notes}` : ""}
@@ -139,7 +166,7 @@ export function DocumentsPanel({
       ) : null}
       {section(
         "ID & residency",
-        "Emirates ID, visa, passport and labour card",
+        "Emirates ID, passport and labour card. Visas have their own tab.",
         <IdCard />,
         identity,
       )}
@@ -196,8 +223,8 @@ function DocumentForm({
   const [form, setForm] = React.useState({
     type: document?.type ?? "emirates_id",
     title: document?.title ?? "",
-    // A masked number cannot be edited back; leave it blank so it is kept unless retyped.
-    number: document && !document.numberMasked ? (document.number ?? "") : "",
+    // A hidden link can't be shown back; leave it blank so it is kept unless replaced.
+    link: document && !document.linkHidden ? (document.link ?? "") : "",
     issuedOn: document?.issuedOn ?? "",
     expiresOn: document?.expiresOn ?? "",
     notes: document?.notes ?? "",
@@ -216,7 +243,7 @@ function DocumentForm({
         expiresOn: form.expiresOn || null,
         notes: form.notes || null,
       };
-      if (!document?.numberMasked || form.number) payload.number = form.number || null;
+      if (!document?.linkHidden || form.link) payload.link = form.link.trim() || null;
       return document
         ? apiFetch(`/api/documents/${document.id}`, { method: "PATCH", body: payload })
         : apiFetch(`/api/employees/${employeeId}/documents`, { method: "POST", body: payload });
@@ -246,7 +273,8 @@ function DocumentForm({
       <FormGrid>
         <Field label="Type" required>
           <Select value={form.type} onChange={(event) => set("type", event.target.value)}>
-            {DOCUMENT_TYPES.map((type) => (
+            {/* Older "visa" documents can still be edited; new visas go on the Visas tab. */}
+            {[...NEW_DOCUMENT_TYPES, ...(document?.type === "visa" ? ["visa"] : [])].map((type) => (
               <option key={type} value={type}>
                 {DOCUMENT_TYPE_LABELS[type]}
               </option>
@@ -256,13 +284,26 @@ function DocumentForm({
         <Field label="Title" hint="Optional, e.g. “Employment visa” or “Rigging certificate”.">
           <Input value={form.title} onChange={(event) => set("title", event.target.value)} />
         </Field>
-        <Field
-          label="Number"
-          hint={document?.numberMasked ? "Hidden for your role. Leave blank to keep it." : undefined}
-        >
-          <Input value={form.number} onChange={(event) => set("number", event.target.value)} autoComplete="off" />
-        </Field>
-        <div />
+        <div className="sm:col-span-2">
+          <Field
+            label="OneDrive link"
+            error={fieldErrors.link}
+            hint={
+              document?.linkHidden
+                ? "Hidden for your role. Leave blank to keep it."
+                : "Paste the share link to the scan. CrewFlow stores only the link, never the file or its number."
+            }
+          >
+            <Input
+              type="url"
+              inputMode="url"
+              placeholder="https://…sharepoint.com/…"
+              value={form.link}
+              onChange={(event) => set("link", event.target.value)}
+              autoComplete="off"
+            />
+          </Field>
+        </div>
         <Field label="Issued on" error={fieldErrors.issuedOn}>
           <Input type="date" value={form.issuedOn} onChange={(event) => set("issuedOn", event.target.value)} />
         </Field>

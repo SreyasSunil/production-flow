@@ -11,6 +11,7 @@ import {
   savedCalendarViews,
 } from "@/server/db/schema";
 import { visibleProjectCondition } from "@/server/authz";
+import { crewScopeCondition } from "@/server/scope";
 import { selectAssignments } from "@/server/repository";
 import { listAvailability } from "@/server/services/employees";
 import { PROJECT_STATUS_META } from "@/lib/constants";
@@ -158,6 +159,13 @@ export async function getCalendar(
   else assignmentConditions.push(sql`1 = 0`);
   if (employeeIds.length) assignmentConditions.push(inArray(projectAssignments.employeeId, employeeIds));
   if (designationIds.length) assignmentConditions.push(inArray(projectAssignments.designationId, designationIds));
+  // Bookings of crew outside this login's departments/branches are left out entirely.
+  const crewScope = crewScopeCondition(user);
+  if (crewScope) {
+    assignmentConditions.push(
+      inArray(projectAssignments.employeeId, db.select({ id: employees.id }).from(employees).where(crewScope)),
+    );
+  }
   if (departmentIds.length) {
     assignmentConditions.push(
       sql`${projectAssignments.employeeId} in (select id from employees where department_id in (${sql.join(
@@ -188,7 +196,7 @@ export async function getCalendar(
     isLead: row.isLead,
   }));
 
-  const availability = await listAvailability(db, { from: padFrom, to: padTo });
+  const availability = await listAvailability(db, { from: padFrom, to: padTo }, user);
   const filteredAvailability = employeeIds.length
     ? availability.filter((item) => employeeIds.includes(item.employeeId))
     : availability;
@@ -203,6 +211,7 @@ export async function getCalendar(
       ? or(ne(employees.status, "inactive"), inArray(employees.id, bookedIds))!
       : ne(employees.status, "inactive"),
   ];
+  if (crewScope) peopleConditions.push(crewScope);
   if (employeeIds.length) peopleConditions.push(inArray(employees.id, employeeIds));
   if (designationIds.length) peopleConditions.push(inArray(employees.designationId, designationIds));
   if (departmentIds.length) peopleConditions.push(inArray(employees.departmentId, departmentIds));

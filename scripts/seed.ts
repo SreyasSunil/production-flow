@@ -73,6 +73,24 @@ async function main() {
     await db.insert(s.departments).values({ name: dept.name, code: dept.code, color: dept.color });
   }
 
+  /* ---------------------- Branches & levels ------------------------ */
+
+  // Reset truncates the defaults that migration 0003 adds, so put them back here.
+  await db
+    .insert(s.branches)
+    .values({ name: "UAE", code: "UAE", country: "United Arab Emirates", timezone: "Asia/Dubai", color: "#0ea5e9" })
+    .onConflictDoNothing();
+  const levelSeed = [
+    { name: "Director", rank: 10, color: "#4f46e5" },
+    { name: "Head", rank: 20, color: "#0ea5e9" },
+    { name: "Supervisor", rank: 30, color: "#14b8a6" },
+    { name: "Coordinator", rank: 40, color: "#f59e0b" },
+    { name: "Crew", rank: 50, color: "#64748b" },
+  ];
+  await db.insert(s.crewLevels).values(levelSeed).onConflictDoNothing();
+  const levelRows = await db.select({ id: s.crewLevels.id, name: s.crewLevels.name }).from(s.crewLevels);
+  const levelId = (name: string) => levelRows.find((level) => level.name === name)?.id ?? null;
+
   /* ------------------------- Designations -------------------------- */
 
   const designationSeed = [
@@ -81,24 +99,28 @@ async function main() {
       category: "management" as const,
       color: "#4f46e5",
       managerial: true,
+      level: "Head",
     },
     {
       name: "Production Manager",
       category: "production" as const,
       color: "#0ea5e9",
       managerial: true,
+      level: "Head",
     },
     {
       name: "Production Coordinator",
       category: "production" as const,
       color: "#14b8a6",
       managerial: false,
+      level: "Coordinator",
     },
     {
       name: "Project Coordinator",
       category: "operations" as const,
       color: "#f59e0b",
       managerial: false,
+      level: "Coordinator",
     },
   ];
   for (const designation of designationSeed) {
@@ -107,6 +129,7 @@ async function main() {
       category: designation.category,
       color: designation.color,
       isManagerial: designation.managerial,
+      levelId: levelId(designation.level),
     });
   }
 

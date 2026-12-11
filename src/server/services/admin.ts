@@ -1,8 +1,9 @@
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
 import type { AuthUser } from "@/lib/auth";
 import {
   auditLogs,
+  crewLevels,
   departments,
   designations,
   employeeSkills,
@@ -12,14 +13,70 @@ import {
   roles,
   settings,
   skills,
+  userBranches,
+  userDepartments,
   users,
 } from "@/server/db/schema";
+import { assertBranchesExist, listBranches, listLevels, listVisaTypes } from "@/server/services/crew-setup";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { hashPassword } from "@/lib/password";
 import { writeAudit } from "@/server/events";
 import type { AdminData } from "@/lib/types";
 
 type RequestMeta = { ip?: string | null; userAgent?: string | null };
+
+type ScopeInput = { departmentIds?: string[] | null; branchIds?: string[] | null };
+
+/**
+ * Stores which crew a login covers. null = all; a list = only those. Lists are replaced, not merged,
+ * so the admin's latest choice is exactly what applies.
+ */
+async function saveUserScope(db: AppDatabase, userId: string, scope: ScopeInput) {
+  if (scope.departmentIds !== undefined) {
+    await db.delete(userDepartments).where(eq(userDepartments.userId, userId));
+    if (scope.departmentIds?.length) {
+      await db.insert(userDepartments).values([...new Set(scope.departmentIds)].map((departmentId) => ({ userId, departmentId })));
+    }
+  }
+  if (scope.branchIds !== undefined) {
+    await db.delete(userBranches).where(eq(userBranches.userId, userId));
+    if (scope.branchIds?.length) {
+      await db.insert(userBranches).values([...new Set(scope.branchIds)].map((branchId) => ({ userId, branchId })));
+    }
+  }
+  const set: { allDepartments?: boolean; allBranches?: boolean } = {};
+  if (scope.departmentIds !== undefined) set.allDepartments = scope.departmentIds === null;
+  if (scope.branchIds !== undefined) set.allBranches = scope.branchIds === null;
+  if (Object.keys(set).length) await db.update(users).set(set).where(eq(users.id, userId));
+}
+
+async function assertScopeTargetsExist(db: AppDatabase, scope: ScopeInput) {
+  if (scope.departmentIds?.length) {
+    const rows = await db.select({ id: departments.id }).from(departments).where(inArray(departments.id, scope.departmentIds));
+    if (rows.length !== new Set(scope.departmentIds).size) throw new ValidationError("One of the chosen departments no longer exists.");
+  }
+  if (scope.branchIds?.length) await assertBranchesExist(db, scope.branchIds);
+}
+
+/** Titles are unique per department, and shared titles (no department) are unique among themselves. */
+async function assertDesignationNameFree(db: AppDatabase, name: string, departmentId: string | null, exceptId?: string) {
+  const rows = await db
+    .select({ id: designations.id })
+    .from(designations)
+    .where(
+      and(
+        sql`lower(${designations.name}) = lower(${name})`,
+        departmentId ? eq(designations.departmentId, departmentId) : isNull(designations.departmentId),
+        exceptId ? sql`${designations.id} <> ${exceptId}` : undefined,
+      ),
+    )
+    .limit(1);
+  if (rows.length) {
+    throw new ConflictError(
+      departmentId ? `This department already has a title called "${name}".` : `There is already a shared title called "${name}".`,
+    );
+  }
+}
 
 export async function getAdminData(db: AppDatabase): Promise<AdminData> {
   const [
@@ -32,6 +89,11 @@ export async function getAdminData(db: AppDatabase): Promise<AdminData> {
     skillRows,
     skillCountRows,
     settingRows,
+    userDepartmentRows,
+    userBranchRows,
+    branchRows,
+    levelRows,
+    visaTypeRows,
   ] = await Promise.all([
     db
       .select({
@@ -46,6 +108,8 @@ export async function getAdminData(db: AppDatabase): Promise<AdminData> {
         employeeLast: employees.lastName,
         isActive: users.isActive,
         mustChangePassword: users.mustChangePassword,
+        allDepartments: users.allDepartments,
+        allBranches: users.allBranches,
         lastLoginAt: users.lastLoginAt,
         createdAt: users.createdAt,
       })
@@ -90,11 +154,18 @@ export async function getAdminData(db: AppDatabase): Promise<AdminData> {
         isManagerial: designations.isManagerial,
         description: designations.description,
         employeeCount: count(employees.id),
+        departmentId: designations.departmentId,
+        departmentName: departments.name,
+        levelId: designations.levelId,
+        levelName: crewLevels.name,
+        levelRank: crewLevels.rank,
       })
       .from(designations)
       .leftJoin(employees, eq(employees.designationId, designations.id))
-      .groupBy(designations.id)
-      .orderBy(asc(designations.name)),
+      .leftJoin(departments, eq(departments.id, designations.departmentId))
+      .leftJoin(crewLevels, eq(crewLevels.id, designations.levelId))
+      .groupBy(designations.id, departments.name, crewLevels.name, crewLevels.rank)
+      .orderBy(sql`${crewLevels.rank} asc nulls last`, asc(designations.name)),
     db
       .select({
         id: skills.id,
@@ -108,7 +179,20 @@ export async function getAdminData(db: AppDatabase): Promise<AdminData> {
       .from(employeeSkills)
       .groupBy(employeeSkills.skillId),
     db.select().from(settings).orderBy(asc(settings.key)),
+    db.select().from(userDepartments),
+    db.select().from(userBranches),
+    listBranches(db),
+    listLevels(db),
+    listVisaTypes(db),
   ]);
+
+  const scopeLists = (rows: Array<{ userId: string; id: string }>) => {
+    const map = new Map<string, string[]>();
+    for (const row of rows) map.set(row.userId, [...(map.get(row.userId) ?? []), row.id]);
+    return map;
+  };
+  const departmentsByUser = scopeLists(userDepartmentRows.map((row) => ({ userId: row.userId, id: row.departmentId })));
+  const branchesByUser = scopeLists(userBranchRows.map((row) => ({ userId: row.userId, id: row.branchId })));
 
   const permissionsByRole = new Map<string, string[]>();
   for (const row of permissionRows) {
@@ -134,6 +218,9 @@ export async function getAdminData(db: AppDatabase): Promise<AdminData> {
       mustChangePassword: row.mustChangePassword,
       lastLoginAt: row.lastLoginAt ? new Date(row.lastLoginAt).toISOString() : null,
       createdAt: new Date(row.createdAt).toISOString(),
+      // Super Admin always covers everyone, whatever is stored.
+      departmentIds: row.roleKey === "super_admin" || row.allDepartments ? null : (departmentsByUser.get(row.id) ?? []),
+      branchIds: row.roleKey === "super_admin" || row.allBranches ? null : (branchesByUser.get(row.id) ?? []),
     })),
     roles: roleRows.map((row) => ({
       id: row.id,
@@ -160,7 +247,14 @@ export async function getAdminData(db: AppDatabase): Promise<AdminData> {
       isManagerial: row.isManagerial,
       description: row.description,
       employeeCount: Number(row.employeeCount),
+      departmentId: row.departmentId,
+      departmentName: row.departmentName,
+      levelId: row.levelId,
+      levelName: row.levelName,
     })),
+    branches: branchRows,
+    levels: levelRows,
+    visaTypes: visaTypeRows,
     skills: skillRows.map((row) => ({
       id: row.id,
       name: row.name,
@@ -187,9 +281,10 @@ export async function createUser(
     employeeId?: string | null;
     isActive?: boolean;
     requireChange?: boolean;
-  },
+  } & ScopeInput,
   meta: RequestMeta = {},
 ) {
+  await assertScopeTargetsExist(db, input);
   const existing = await db
     .select({ id: users.id })
     .from(users)
@@ -203,7 +298,7 @@ export async function createUser(
       .from(users)
       .where(eq(users.employeeId, input.employeeId))
       .limit(1);
-    if (linked.length) throw new ConflictError("This team member is already linked to a user account.");
+    if (linked.length) throw new ConflictError("This crew member is already linked to a user account.");
   }
 
   const [row] = await db
@@ -219,6 +314,10 @@ export async function createUser(
       mustChangePassword: input.requireChange ?? true,
     })
     .returning({ id: users.id });
+  await saveUserScope(db, row.id, {
+    departmentIds: input.departmentIds ?? null,
+    branchIds: input.branchIds ?? null,
+  });
 
   await writeAudit(db, {
     actorId: actor.id,
@@ -241,9 +340,10 @@ export async function updateUser(
     roleId?: string;
     employeeId?: string | null;
     isActive?: boolean;
-  },
+  } & ScopeInput,
   meta: RequestMeta = {},
 ) {
+  await assertScopeTargetsExist(db, patch);
   // Passwords are reset only through adminResetPassword (services/passwords.ts), which also handles sign-out.
   const [current] = await db.select().from(users).where(eq(users.id, id)).limit(1);
   if (!current) throw new NotFoundError("User not found.");
@@ -257,7 +357,7 @@ export async function updateUser(
       .from(users)
       .where(and(eq(users.employeeId, patch.employeeId), sql`${users.id} <> ${id}`))
       .limit(1);
-    if (linked.length) throw new ConflictError("This team member is already linked to a user account.");
+    if (linked.length) throw new ConflictError("This crew member is already linked to a user account.");
   }
 
   await db
@@ -270,6 +370,7 @@ export async function updateUser(
       updatedAt: new Date(),
     })
     .where(eq(users.id, id));
+  await saveUserScope(db, id, patch);
 
   await writeAudit(db, {
     actorId: actor.id,
@@ -409,12 +510,21 @@ export async function createDesignation(
     color: string;
     description?: string | null;
     isManagerial?: boolean;
+    departmentId?: string | null;
+    levelId?: string | null;
   },
   meta: RequestMeta = {},
 ) {
+  await assertDesignationNameFree(db, input.name, input.departmentId ?? null);
   const [row] = await db
     .insert(designations)
-    .values({ ...input, category: input.category as "technical", isManagerial: input.isManagerial ?? false })
+    .values({
+      ...input,
+      departmentId: input.departmentId ?? null,
+      levelId: input.levelId ?? null,
+      category: input.category as "technical",
+      isManagerial: input.isManagerial ?? false,
+    })
     .returning({ id: designations.id });
   await writeAudit(db, {
     actorId: actor.id,
@@ -438,15 +548,24 @@ export async function updateDesignation(
     color?: string;
     description?: string | null;
     isManagerial?: boolean;
+    departmentId?: string | null;
+    levelId?: string | null;
   },
   meta: RequestMeta = {},
 ) {
   const [current] = await db.select().from(designations).where(eq(designations.id, id)).limit(1);
   if (!current) throw new NotFoundError("Designation not found.");
+  const nextName = patch.name ?? current.name;
+  const nextDepartmentId = patch.departmentId !== undefined ? patch.departmentId : current.departmentId;
+  if (nextName !== current.name || nextDepartmentId !== current.departmentId) {
+    await assertDesignationNameFree(db, nextName, nextDepartmentId, id);
+  }
   await db
     .update(designations)
     .set({
-      name: patch.name ?? current.name,
+      name: nextName,
+      departmentId: nextDepartmentId,
+      levelId: patch.levelId !== undefined ? patch.levelId : current.levelId,
       category: (patch.category as "technical") ?? current.category,
       color: patch.color ?? current.color,
       description: patch.description !== undefined ? patch.description : current.description,

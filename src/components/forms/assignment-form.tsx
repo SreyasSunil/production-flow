@@ -55,7 +55,7 @@ export function AssignmentForm({
     setForm((previous) => ({ ...previous, [key]: value }));
   }
 
-  // Default the designation to the selected team member's home designation.
+  // Default the designation to the selected crew member's home designation.
   React.useEffect(() => {
     if (!lookups || assignment) return;
     const employee = lookups.employees.find((item) => item.id === form.employeeId);
@@ -162,7 +162,7 @@ export function AssignmentForm({
               ))}
           </Select>
         </Field>
-        <Field label="Team member" required error={fieldErrors.employeeId}>
+        <Field label="Crew member" required error={fieldErrors.employeeId}>
           <Select value={form.employeeId} onChange={(event) => set("employeeId", event.target.value)}>
             <option value="">Select a person</option>
             {lookups?.employees.map((employee) => (
@@ -223,7 +223,7 @@ export function AssignmentForm({
         </div>
 
         {!canCheck ? (
-          <p className="text-xs text-slate-500">Select a project, team member and valid dates to check availability.</p>
+          <p className="text-xs text-slate-500">Select a project, crew member and valid dates to check availability.</p>
         ) : conflicts.length === 0 ? (
           <div className="flex items-center gap-2 text-xs text-emerald-700">
             <CheckCircle2 className="h-4 w-4" />

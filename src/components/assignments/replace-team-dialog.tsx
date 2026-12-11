@@ -39,10 +39,10 @@ export function ReplaceTeamDialog({
         body: { employeeId, reason, overrideConflicts: false },
       }),
     onSuccess: () => {
-      toast.success("Team member replaced. The change is recorded in history.");
+      toast.success("Crew member replaced. The change is recorded in history.");
       onDone();
     },
-    onError: (caught) => setError(caught instanceof ApiError ? caught.message : "Unable to replace team member."),
+    onError: (caught) => setError(caught instanceof ApiError ? caught.message : "Unable to replace crew member."),
   });
 
   const candidates = lookups?.employees.filter((employee) => employee.id !== assignment?.employeeId) ?? [];
@@ -55,18 +55,18 @@ export function ReplaceTeamDialog({
             event.preventDefault();
             setError(null);
             if (!employeeId) {
-              setError("Select the replacement team member.");
+              setError("Select the replacement crew member.");
               return;
             }
             if (reason.trim().length < 5) {
-              setError("Explain why this team member is being replaced.");
+              setError("Explain why this crew member is being replaced.");
               return;
             }
             mutation.mutate();
           }}
         >
           <DialogHeader>
-            <DialogTitle>Replace team member</DialogTitle>
+            <DialogTitle>Replace crew member</DialogTitle>
             <DialogDescription>
               {assignment
                 ? `${assignment.employeeName} will be replaced on ${assignment.projectName}. A new history entry is recorded; the original allocation stays intact.`
@@ -74,7 +74,7 @@ export function ReplaceTeamDialog({
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="flex flex-col gap-3.5">
-            <Field label="Replacement team member" required>
+            <Field label="Replacement crew member" required>
               <Select value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} autoFocus>
                 <option value="">Select a person</option>
                 {candidates.map((employee) => (
@@ -103,7 +103,7 @@ export function ReplaceTeamDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={mutation.isPending}>
-              {mutation.isPending ? "Replacing…" : "Replace team member"}
+              {mutation.isPending ? "Replacing…" : "Replace crew member"}
             </Button>
           </div>
         </form>

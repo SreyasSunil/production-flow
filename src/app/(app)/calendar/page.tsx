@@ -68,7 +68,7 @@ import { cn } from "@/lib/utils";
 type CalendarView = "day" | "week" | "month" | "year" | "timeline" | "resources";
 
 const VIEWS: Array<{ value: CalendarView; label: string }> = [
-  { value: "resources", label: "Team" },
+  { value: "resources", label: "Crew" },
   { value: "week", label: "Week" },
   { value: "month", label: "Month" },
   { value: "timeline", label: "Timeline" },
@@ -244,7 +244,7 @@ export default function CalendarPage() {
         const assignment = assignmentMap.get(assignmentId);
         result.push({
           message: conflict.message,
-          employeeName: assignment?.employeeName ?? "Team member",
+          employeeName: assignment?.employeeName ?? "Crew member",
           projectName: assignment?.projectName ?? conflict.projectName ?? "Project",
         });
       }
@@ -261,7 +261,7 @@ export default function CalendarPage() {
   return (
     <div className="flex flex-col gap-3">
       <PageHeader
-        eyebrow="Team schedule"
+        eyebrow="Crew schedule"
         title="Crew Calendar"
         description="Your whole crew in one view: who is on which project, day by day. Drag a bar to move or resize it — every change is recorded."
         actions={
@@ -307,10 +307,10 @@ export default function CalendarPage() {
             <SetupStep
               index={1}
               done={teamCount > 0}
-              title="Add your team"
+              title="Add your crew"
               description="Everyone you schedule, from managers to technicians."
               href="/team?new=1"
-              action={teamCount > 0 ? "View team" : "Add team member"}
+              action={teamCount > 0 ? "View crew" : "Add crew member"}
             />
             <SetupStep
               index={2}
@@ -336,7 +336,7 @@ export default function CalendarPage() {
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-5">
           <MiniStat label="Projects" value={stats.activeProjects} accent="indigo" />
           <MiniStat label="Assignments" value={stats.assignments} accent="sky" />
-          <MiniStat label="Team booked" value={stats.peopleBooked} accent="emerald" />
+          <MiniStat label="Crew booked" value={stats.peopleBooked} accent="emerald" />
           <MiniStat
             label="Conflicts"
             value={stats.conflicts}
@@ -480,7 +480,7 @@ export default function CalendarPage() {
               </Select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Team member</span>
+              <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">Crew member</span>
               <Select
                 value={employeeId}
                 onChange={(event) => setEmployeeId(event.target.value)}
@@ -605,7 +605,7 @@ export default function CalendarPage() {
               data={data}
               canEdit={canDrag}
               onResize={(assignment, start, end) =>
-                moveAssignment(assignment, start, end, "Adjusted allocation dates from the team view.")
+                moveAssignment(assignment, start, end, "Adjusted allocation dates from the crew view.")
               }
             />
           ) : null}

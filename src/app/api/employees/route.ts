@@ -5,10 +5,10 @@ import { requestMeta } from "@/lib/auth";
 import { createEmployee, listEmployees } from "@/server/services/employees";
 
 export const GET = api(async (req) => {
-  await requireApiPermission("employees.view");
+  const user = await requireApiPermission("employees.view");
   const filters = parseSearchParams(req, employeeFilterSchema);
   const db = await getDb();
-  return listEmployees(db, filters);
+  return listEmployees(db, user, filters);
 });
 
 export const POST = api(async (req) => {

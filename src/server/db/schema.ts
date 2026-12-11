@@ -121,6 +121,11 @@ export const notificationTypeEnum = pgEnum("notification_type", [
   "system",
 ]);
 
+/** How a person is engaged. Separate from employment_type, which describes their hours. */
+export const crewTypeEnum = pgEnum("crew_type", ["staff", "freelancer", "mission_visa", "other"]);
+
+export const visaEntriesEnum = pgEnum("visa_entries", ["single", "multiple"]);
+
 export const designationCategoryEnum = pgEnum("designation_category", [
   "management",
   "production",
@@ -186,18 +191,58 @@ export const departments = pgTable(
   (t) => [uniqueIndex("departments_name_uq").on(t.name), uniqueIndex("departments_code_uq").on(t.code)],
 );
 
+/** Office or country the crew works out of (UAE, KSA, Qatar…). */
+export const branches = pgTable(
+  "branches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 120 }).notNull(),
+    code: varchar("code", { length: 16 }).notNull(),
+    country: varchar("country", { length: 80 }),
+    timezone: varchar("timezone", { length: 64 }).notNull().default("Asia/Dubai"),
+    color: varchar("color", { length: 24 }).notNull().default("#0ea5e9"),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("branches_name_uq").on(t.name), uniqueIndex("branches_code_uq").on(t.code)],
+);
+
+/**
+ * Seniority levels defined by the admin (Director, Head, Supervisor…). Lower rank = more senior.
+ * Designations sit on a level so crew can be sorted and counted by seniority across departments.
+ */
+export const crewLevels = pgTable(
+  "crew_levels",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 80 }).notNull(),
+    rank: integer("rank").notNull().default(100),
+    color: varchar("color", { length: 24 }).notNull().default("#64748b"),
+    description: text("description"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("crew_levels_name_uq").on(t.name), index("crew_levels_rank_idx").on(t.rank)],
+);
+
 export const designations = pgTable(
   "designations",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     name: varchar("name", { length: 120 }).notNull(),
+    /** Null = a title shared by every department. */
+    departmentId: uuid("department_id").references(() => departments.id, { onDelete: "set null" }),
+    levelId: uuid("level_id").references(() => crewLevels.id, { onDelete: "set null" }),
     category: designationCategoryEnum("category").notNull().default("technical"),
     color: varchar("color", { length: 24 }).notNull().default("#64748b"),
     description: text("description"),
     isManagerial: boolean("is_managerial").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("designations_name_uq").on(t.name)],
+  // Departments may reuse a title ("Technician" in Audio and in Video), so names are unique per department.
+  (t) => [
+    uniqueIndex("designations_department_name_uq").on(t.departmentId, t.name),
+    index("designations_level_idx").on(t.levelId),
+  ],
 );
 
 export const users = pgTable(
@@ -215,6 +260,10 @@ export const users = pgTable(
     // Set when an admin issues a temporary password; the user must pick their own before continuing.
     mustChangePassword: boolean("must_change_password").notNull().default(false),
     passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
+    // Which crew this login may see and edit. "All" is the default so existing logins keep their access;
+    // otherwise the lists live in user_departments / user_branches. Super Admin always sees everyone.
+    allDepartments: boolean("all_departments").notNull().default(true),
+    allBranches: boolean("all_branches").notNull().default(true),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -268,6 +317,8 @@ export const employees = pgTable(
     departmentId: uuid("department_id")
       .notNull()
       .references(() => departments.id, { onDelete: "restrict" }),
+    branchId: uuid("branch_id").references(() => branches.id, { onDelete: "restrict" }),
+    crewType: crewTypeEnum("crew_type").notNull().default("staff"),
     status: employeeStatusEnum("status").notNull().default("active"),
     employmentType: employmentTypeEnum("employment_type").notNull().default("full_time"),
     weeklyCapacityHours: integer("weekly_capacity_hours").notNull().default(40),
@@ -288,6 +339,7 @@ export const employees = pgTable(
     uniqueIndex("employees_email_uq").on(t.email),
     index("employees_designation_idx").on(t.designationId),
     index("employees_department_idx").on(t.departmentId),
+    index("employees_branch_idx").on(t.branchId),
     index("employees_status_idx").on(t.status),
   ],
 );
@@ -329,7 +381,9 @@ export const employeeDocuments = pgTable(
     type: documentTypeEnum("type").notNull(),
     /** Free label, e.g. "Rigging certificate" or "Employment visa". */
     title: varchar("title", { length: 160 }),
-    number: varchar("number", { length: 80 }),
+    // No document numbers or files are stored: only dates and a link to the scan in OneDrive,
+    // where access is controlled by the company's own Microsoft permissions.
+    link: varchar("link", { length: 1000 }),
     issuedOn: date("issued_on"),
     expiresOn: date("expires_on"),
     notes: text("notes"),
@@ -343,7 +397,86 @@ export const employeeDocuments = pgTable(
   ],
 );
 
-/** Company property issued to a team member (laptop, phone, radio, vehicle…). */
+/** Visa rules defined by the admin, e.g. "KSA work visit — 90 days, multiple entry". */
+export const visaTypes = pgTable(
+  "visa_types",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: varchar("name", { length: 120 }).notNull(),
+    country: varchar("country", { length: 80 }),
+    /** Used to suggest the expiry date from the issue date. */
+    validityDays: integer("validity_days"),
+    /** Longest single stay allowed in the country, if the visa limits it. */
+    maxStayDays: integer("max_stay_days"),
+    entries: visaEntriesEnum("entries").notNull().default("multiple"),
+    /** Warn this many days before expiry. */
+    alertDays: integer("alert_days").notNull().default(30),
+    notes: text("notes"),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("visa_types_name_uq").on(t.name)],
+);
+
+/** A visa held by a crew member. A person can hold several at once (residence, KSA, Qatar…). */
+export const employeeVisas = pgTable(
+  "employee_visas",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    visaTypeId: uuid("visa_type_id")
+      .notNull()
+      .references(() => visaTypes.id, { onDelete: "restrict" }),
+    issuedOn: date("issued_on"),
+    expiresOn: date("expires_on"),
+    /** Some visas lapse if the holder stays outside the country past this date. */
+    reEntryExpiresOn: date("re_entry_expires_on"),
+    link: varchar("link", { length: 1000 }),
+    notes: text("notes"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("employee_visas_employee_idx").on(t.employeeId),
+    index("employee_visas_type_idx").on(t.visaTypeId),
+    index("employee_visas_expiry_idx").on(t.expiresOn),
+    check("employee_visas_dates_ck", sql`${t.issuedOn} is null or ${t.expiresOn} is null or ${t.issuedOn} <= ${t.expiresOn}`),
+  ],
+);
+
+/** Departments a login is limited to, when users.all_departments is false. */
+export const userDepartments = pgTable(
+  "user_departments",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    departmentId: uuid("department_id")
+      .notNull()
+      .references(() => departments.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.departmentId] })],
+);
+
+/** Branches a login is limited to, when users.all_branches is false. */
+export const userBranches = pgTable(
+  "user_branches",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.branchId] })],
+);
+
+/** Company property issued to a crew member (laptop, phone, radio, vehicle…). */
 export const employeeAssets = pgTable(
   "employee_assets",
   {

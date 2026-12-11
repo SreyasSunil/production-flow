@@ -24,7 +24,7 @@ export function AssignmentTable({
   onReplace,
   onCancel,
   emptyTitle = "No one scheduled yet",
-  emptyDescription = "Schedule team members to build this project's schedule.",
+  emptyDescription = "Schedule crew members to build this project's schedule.",
   emptyAction,
 }: {
   items: AssignmentRow[];
@@ -134,7 +134,7 @@ export function AssignmentTable({
                     ) : null}
                     {onReplace && active ? (
                       <DropdownMenuItem onSelect={() => onReplace(assignment)}>
-                        <Replace className="h-4 w-4" /> Replace team
+                        <Replace className="h-4 w-4" /> Replace crew
                       </DropdownMenuItem>
                     ) : null}
                     {onCancel && active ? (

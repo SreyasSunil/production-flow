@@ -17,11 +17,13 @@ Change your password any time from the account menu → **My profile & password*
 
 ---
 
-## 2. Add your team
+## 2. Add your crew
 
-1. Open **Team** in the sidebar.
-2. Click **Add team member**.
-3. Enter their name, email and **designation**.
+First, an administrator opens **Administration → Crew setup** and adds your **branches** (e.g. UAE, KSA, Qatar), checks the **hierarchy levels** (most senior at the top) and adds your **visa types**.
+
+1. Open **Crew** in the sidebar.
+2. Click **Add crew member**.
+3. Enter their name and email, then choose the **department**, **job title**, **branch** and **crew type** (staff, freelancer, mission visa or other).
 4. Save.
 
 Add as many people as you need. Only the four production roles are available:
@@ -74,19 +76,22 @@ The form checks leave and existing bookings before it saves. If there is a clash
 
 ## Who signs in
 
-Team members (PMs) do not have logins. Three admin roles do:
+Crew members do not have logins. Three admin roles do:
 
 - **Super Admin** — everything, and the only role that manages users, roles and workspace settings.
 - **Head of Department** — creates and manages crew, projects, allocations and replacements, records documents and assets, and monitors utilisation.
-- **Higher Authority** — read-only view of the schedule, team, history and reports. ID and visa numbers are hidden.
+- **Higher Authority** — read-only view of the schedule, crew, history and reports. OneDrive links to ID and visa scans are hidden.
 
-The four job titles (Project Manager, Production Manager, Production Coordinator, Project Coordinator) are designations you give team members.
+Each login can be limited to some departments and branches (**Administration → Users → edit → Departments / Branches they look after**). They then only see and schedule crew there. Super Admins always see everyone.
+
+Job titles live in **Administration → Departments & titles**. Each belongs to one department (or all) and sits on a hierarchy level, which sets the order crew are listed in.
 
 ## Documents and assets
 
-Open a person from **Team**:
+Open a person from **Crew**:
 
-- **Documents** — record Emirates ID, visa, passport, labour card, licences and certificates with expiry dates. Anything expired or expiring within 60 days is flagged on the profile and in **Documents needing renewal** on the Team page.
+- **Visas** — add each visa they hold: type, issue date, expiry, an optional re-entry deadline and the OneDrive link. Leave the expiry blank to have it worked out from the visa type. Each visa type sets how many days ahead you're warned; anything due shows on the profile and in **Visas needing attention** on the Crew page.
+- **Documents** — record Emirates ID, passport, labour card, licences and certificates with their dates and a OneDrive link. CrewFlow never stores document numbers or files. Anything expired or expiring within 60 days is flagged on the profile and in **Documents needing renewal** on the Crew page.
 - **Assets** — record company items issued to them and use **Mark returned** when they hand them back.
 
 Permissions are enforced on the server, not just hidden in the interface.

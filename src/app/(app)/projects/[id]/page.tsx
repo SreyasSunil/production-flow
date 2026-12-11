@@ -96,7 +96,7 @@ export default function ProjectDetailPage() {
     mutationFn: (payload: { assignmentId: string; reason: string }) =>
       apiFetch(`/api/assignments/${payload.assignmentId}`, { method: "DELETE", body: { reason: payload.reason } }),
     onSuccess: () => {
-      toast.success("Team member removed. The change is recorded in history.");
+      toast.success("Crew member removed. The change is recorded in history.");
       invalidateAssignmentData(queryClient, id);
       setCancelTarget(null);
     },
@@ -303,7 +303,7 @@ export default function ProjectDetailPage() {
                 setAddTeamOpen(true);
               }}
             >
-              <Plus className="h-3.5 w-3.5" /> Schedule team
+              <Plus className="h-3.5 w-3.5" /> Schedule crew
             </Button>
           ) : null}
         </div>
@@ -432,7 +432,7 @@ export default function ProjectDetailPage() {
             <Card>
               <CardHeader className="flex-row items-center justify-between">
                 <div>
-                  <CardTitle>Recent team activity</CardTitle>
+                  <CardTitle>Recent crew activity</CardTitle>
                   <CardDescription>Changes to this project&apos;s assignments</CardDescription>
                 </div>
                 <button
@@ -481,7 +481,7 @@ export default function ProjectDetailPage() {
           <Card>
             <CardHeader className="flex-row items-center justify-between">
               <div>
-                <CardTitle>Assigned team</CardTitle>
+                <CardTitle>Assigned crew</CardTitle>
                 <CardDescription>
                   {activeAssignments.length} active allocation{activeAssignments.length === 1 ? "" : "s"} · every
                   change is versioned
@@ -496,7 +496,7 @@ export default function ProjectDetailPage() {
                     setAddTeamOpen(true);
                   }}
                 >
-                  <Plus className="h-3.5 w-3.5" /> Add team member
+                  <Plus className="h-3.5 w-3.5" /> Add crew member
                 </Button>
               ) : null}
             </CardHeader>
@@ -507,7 +507,7 @@ export default function ProjectDetailPage() {
                 onReplace={can(user, "assignments.update") ? (assignment) => setReplaceTarget(assignment) : undefined}
                 onCancel={can(user, "assignments.delete") ? (assignment) => setCancelTarget(assignment) : undefined}
                 emptyTitle="No one scheduled yet"
-                emptyDescription="Schedule team members to lock in availability and flag conflicts automatically."
+                emptyDescription="Schedule crew members to lock in availability and flag conflicts automatically."
                 emptyAction={
                   can(user, "assignments.create") ? (
                     <Button
@@ -517,7 +517,7 @@ export default function ProjectDetailPage() {
                         setAddTeamOpen(true);
                       }}
                     >
-                      <Plus className="h-3.5 w-3.5" /> Schedule team
+                      <Plus className="h-3.5 w-3.5" /> Schedule crew
                     </Button>
                   ) : null
                 }
@@ -649,7 +649,7 @@ export default function ProjectDetailPage() {
                 <EmptyState
                   icon={<Flag />}
                   title="No milestones yet"
-                  description="Track load-in, rehearsals, show day and strike so the whole team knows the plan."
+                  description="Track load-in, rehearsals, show day and strike so the whole crew knows the plan."
                   action={
                     project.canManage ? (
                       <Button size="sm" onClick={() => setMilestoneTarget("new")}>
@@ -731,7 +731,7 @@ export default function ProjectDetailPage() {
               onCancel={() => setAddTeamOpen(false)}
               onSuccess={() => {
                 setAddTeamOpen(false);
-                toast.success("Team member scheduled.");
+                toast.success("Crew member scheduled.");
                 invalidateAssignmentData(queryClient, project.id);
               }}
             />
@@ -773,7 +773,7 @@ export default function ProjectDetailPage() {
       <ReasonDialog
         open={!!cancelTarget}
         onOpenChange={(open) => !open && setCancelTarget(null)}
-        title="Remove team member?"
+        title="Remove crew member?"
         description={
           cancelTarget
             ? `${cancelTarget.employeeName} will be marked cancelled on this project. The original allocation and this change stay in history permanently.`

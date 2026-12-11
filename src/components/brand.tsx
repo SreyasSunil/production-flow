@@ -185,7 +185,7 @@ export function Splash() {
           <span className="text-[15px] font-semibold tracking-tight text-white">{APP_NAME}</span>
         </div>
         <div className="pf-splash__status">
-          <span>Loading the team calendar…</span>
+          <span>Loading the crew calendar…</span>
           <span>Checking availability…</span>
           <span>Lining up the crew…</span>
         </div>

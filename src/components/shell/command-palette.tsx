@@ -89,7 +89,7 @@ export function CommandPalette({
                 else if (data?.pages[0]) go(data.pages[0].href);
               }
             }}
-            placeholder="Search projects, team or jump to a page..."
+            placeholder="Search projects, crew or jump to a page..."
             className="h-12 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
           />
           {isFetching ? <Spinner /> : null}
@@ -121,7 +121,7 @@ export function CommandPalette({
             <div className="px-3 py-10 text-center">
               <Search className="mx-auto mb-2 h-5 w-5 text-slate-300" />
               <p className="text-sm font-medium text-slate-700">No matches for “{term}”</p>
-              <p className="mt-0.5 text-xs text-slate-500">Try a project code, team member or page.</p>
+              <p className="mt-0.5 text-xs text-slate-500">Try a project code, crew member or page.</p>
             </div>
           ) : (
             <div className="flex flex-col gap-1.5">
