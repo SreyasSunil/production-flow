@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
-import { permissions, rolePermissions, roles, users } from "@/server/db/schema";
+import { permissions, rolePermissions, roles, settings, users } from "@/server/db/schema";
 import { DEFAULT_ROLES, LEGACY_ROLE_KEYS, PERMISSIONS, ROLE_KEYS } from "@/lib/permissions";
 
 /**
@@ -51,6 +51,31 @@ export async function syncRoles(db: AppDatabase) {
       await db.insert(rolePermissions).values(ids.map((id) => ({ roleId: created.id, permissionId: id })));
     }
   }
+
+  // Keys added in later versions go once to the default roles that include them, so an upgraded
+  // HOD role gets new workflow permissions. Afterwards they're "known" and an admin's choice stands.
+  const KNOWN_KEYS_SETTING = "roles.known_permission_keys";
+  const [knownRow] = await db.select().from(settings).where(eq(settings.key, KNOWN_KEYS_SETTING)).limit(1);
+  const known = new Set<string>(
+    Array.isArray(knownRow?.value)
+      ? (knownRow.value as string[])
+      : PERMISSIONS.filter((permission) => !permission.since).map((permission) => permission.key),
+  );
+  for (const role of DEFAULT_ROLES) {
+    const fresh = role.permissions.filter((key) => !known.has(key));
+    const ids = fresh.map((key) => permissionId.get(key)).filter((id): id is string => Boolean(id));
+    if (ids.length) {
+      await db
+        .insert(rolePermissions)
+        .values(ids.map((id) => ({ roleId: roleId[role.key], permissionId: id })))
+        .onConflictDoNothing();
+    }
+  }
+  const allKeys = PERMISSIONS.map((permission) => permission.key);
+  await db
+    .insert(settings)
+    .values({ key: KNOWN_KEYS_SETTING, value: allKeys })
+    .onConflictDoUpdate({ target: settings.key, set: { value: allKeys, updatedAt: new Date() } });
 
   // Super Admin always holds the full catalog, including keys added in later versions.
   await db

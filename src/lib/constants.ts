@@ -347,3 +347,33 @@ export const ROLE_COLOR_FALLBACK = ["#6366f1", "#0ea5e9", "#8b5cf6", "#f59e0b", 
 export function colorForIndex(index: number) {
   return ROLE_COLOR_FALLBACK[index % ROLE_COLOR_FALLBACK.length];
 }
+
+/** What each kind of board code counts as in the board's daily totals. */
+export const LEGEND_CATEGORY_LABELS: Record<string, string> = {
+  work: "On a job",
+  warehouse: "In the warehouse",
+  off: "Off / rest",
+  leave: "Leave / vacation",
+  sick: "Sick",
+  travel: "Travelling / abroad",
+  other: "Other",
+};
+
+export const LEGEND_CATEGORIES = Object.keys(LEGEND_CATEGORY_LABELS) as Array<
+  "work" | "warehouse" | "off" | "leave" | "sick" | "travel" | "other"
+>;
+
+/** Starting board codes. Migration 0005 adds the same set; seed re-adds them after a reset. */
+export const DEFAULT_LEGENDS = [
+  { code: "WH", name: "Warehouse", color: "#0ea5e9", category: "warehouse", systemKey: null, sortOrder: 10 },
+  { code: "OFF", name: "Day off", color: "#94a3b8", category: "off", systemKey: null, sortOrder: 20 },
+  { code: "REST", name: "Rest day", color: "#a3a3a3", category: "off", systemKey: null, sortOrder: 30 },
+  { code: "SICK", name: "Sick", color: "#dc2626", category: "sick", systemKey: null, sortOrder: 40 },
+  { code: "LEAVE", name: "Leave", color: "#f59e0b", category: "leave", systemKey: "leave", sortOrder: 50 },
+  { code: "VACATION", name: "Vacation", color: "#d97706", category: "leave", systemKey: null, sortOrder: 60 },
+  { code: "TRAINING", name: "Training", color: "#8b5cf6", category: "other", systemKey: "training", sortOrder: 70 },
+  { code: "N/A", name: "Unavailable", color: "#475569", category: "other", systemKey: "unavailable", sortOrder: 80 },
+  { code: "TRAVEL", name: "Travelling", color: "#14b8a6", category: "travel", systemKey: "travel", sortOrder: 90 },
+  { code: "ARRIVING", name: "Arriving", color: "#0d9488", category: "travel", systemKey: "arriving", sortOrder: 100 },
+  { code: "RETURN", name: "Returning", color: "#0f766e", category: "travel", systemKey: "return", sortOrder: 110 },
+] as const;

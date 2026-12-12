@@ -21,6 +21,7 @@ import { listHistory } from "@/server/services/history";
 import { listAssets, listDocuments } from "@/server/services/employee-records";
 import { listVisas } from "@/server/services/visas";
 import { assertCrewAccess, assertScopeAllows, crewScopeCondition } from "@/server/scope";
+import { syncTripsForEmployee } from "@/server/services/travel";
 import { todayDateOnly, daysInclusive, addDaysOnly } from "@/lib/dates";
 import type { AvailabilityRow, CrewType, EmployeeDetail, EmployeeSummary, Paginated } from "@/lib/types";
 
@@ -502,6 +503,8 @@ export async function updateEmployee(
     });
   });
 
+  // A move to a branch in another country changes which of their jobs count as travel.
+  if (nextBranchId !== current.branchId) await syncTripsForEmployee(db, user.id, id);
   return getEmployeeDetail(db, user, id);
 }
 

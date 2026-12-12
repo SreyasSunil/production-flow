@@ -2,7 +2,7 @@
 
 > Living document. Update this file after every material change. It is the single source of truth for architecture, data model, implementation status, verification results and build notes.
 
-**Last updated:** 2026-12-11 (2.1.0 — branches, levels, visas and crew scope)
+**Last updated:** 2026-12-12 (2.2.0 — status board, travel and visa day counter)
 
 ---
 
@@ -10,7 +10,7 @@
 
 **CrewFlow** (formerly ProductionFlow) is a crew scheduling and management app. It started as a scheduling calendar for production teams (Project Manager, Production Manager, Production Coordinator, Project Coordinator) and is growing into org-wide crew scheduling.
 
-**Roadmap:** **M1 (2.0.0, done)** rename, Local/Demo/Live environments, first-run setup, admin password reset, My profile. **M2 (2.1.0, done)** branches, hierarchy levels, department job titles, crew types, documents and visas as *dates* plus a OneDrive link (no files or numbers stored), admin-defined visa types with expiry alerts, per-login department and branch scope. CrewFlow serves one organisation (multi-company dropped). **M3** customisable legends (base, per-job, country day counters) and a crew status board. **M4** demo data and spreadsheet import.
+**Roadmap:** **M1 (2.0.0, done)** rename, Local/Demo/Live environments, first-run setup, admin password reset, My profile. **M2 (2.1.0, done)** branches, hierarchy levels, department job titles, crew types, documents and visas as *dates* plus a OneDrive link (no files or numbers stored), admin-defined visa types with expiry alerts, per-login department and branch scope. CrewFlow serves one organisation (multi-company dropped). **M3 (2.2.0, done)** crew status board with admin-defined board codes, trips (Travel page) and a visa day counter with a hard stop. **Visa module** (later) per-trip limits and detailed visa categories. **M4** demo data and spreadsheet import.
 
 **Core mission (priority order):**
 
@@ -103,13 +103,14 @@ Supporting modules:
 
 **Dialect:** PostgreSQL. **Driver:** embedded PGlite (`./data/crewflow`) by default, `pg` when `DATABASE_URL` is set. Same schema, migration and triggers for both.
 
-- Migrations: `drizzle/0000_exotic_deadpool.sql`, `drizzle/0001_pm_profile_documents_assets.sql`, `drizzle/0002_user_password_controls.sql`, `drizzle/0003_crew_records_and_visas.sql`, `drizzle/0004_drop_document_numbers.sql`
+- Migrations: `drizzle/0000_exotic_deadpool.sql`, `drizzle/0001_pm_profile_documents_assets.sql`, `drizzle/0002_user_password_controls.sql`, `drizzle/0003_crew_records_and_visas.sql`, `drizzle/0004_drop_document_numbers.sql`, `drizzle/0005_board_legends_and_trips.sql`
 - Runner: `scripts/migrate.ts` (`npm run db:migrate`)
-- Seed: `scripts/seed.ts` (`npm run db:seed`) — empty workspace bootstrap only (roles, a UAE branch, five hierarchy levels, four job titles, admin login, defaults; no projects, people or assignments)
+- Seed: `scripts/seed.ts` (`npm run db:seed`) — empty workspace bootstrap only (roles, a UAE branch, five hierarchy levels, four job titles, the default board codes, admin login, defaults; no projects, people or assignments)
 - Reset: `scripts/reset.ts` (`npm run db:reset`, `--no-seed` supported)
+- Sample data: `scripts/demo-data.ts` (`npm run db:demo`) adds 25 staff (Audio, Video, Lighting, IT, Automation), 10 mission-visa crew, 8 freelancers, KSA / Qatar / mission visa types and visas, 11 projects with board codes around December 2026 (three long ones, one in KSA and one in Qatar), bookings through the normal clash and visa checks, some approved leave and typed WH / OFF days. Sample people use `@demo.crewflow.test` emails; the script runs once per workspace and refuses Live. Stop the dev server first (the local database allows one program at a time).
 - Setup: `npm run setup` = migrate + seed
 
-### Tables (30)
+### Tables (33)
 
 1. `roles` — RBAC roles (key, name, rank, system flag)
 2. `permissions` — atomic permission catalog
@@ -124,7 +125,7 @@ Supporting modules:
 11. `employee_availability` — leave, travel, training, unavailable windows
 12. `clients`
 13. `venues`
-14. `projects` — production record (status, priority, dates, archive)
+14. `projects` — production record (status, priority, dates, archive, `board_code` for the status board, `country` — falls back to the venue's country)
 15. `project_milestones` — load-in, setup, rehearsal, show, strike, load-out, custom
 16. `project_staffing_requirements` — required headcount per designation
 17. `project_assignments` — **core**: one row per employee × project × designation × date range
@@ -137,10 +138,13 @@ Supporting modules:
 24. `employee_assets` — company assets issued to a person (issued/returned dates, condition)
 25. `branches` — offices / countries (name, code, country, time zone, colour, active). Migration 0003 creates "Main branch" only when crew already exist and moves them into it
 26. `crew_levels` — admin-defined hierarchy (name, rank: lower is more senior). 0003 adds Director, Head, Supervisor, Coordinator, Crew
-27. `visa_types` — admin visa rules (country, validity days, max stay, single/multiple entry, alert days, active)
+27. `visa_types` — admin visa rules (country, validity days, max stay, single/multiple entry, alert days, `allowed_days` in the country across all trips — null means not counted — and `stay_warn_days`, active)
 28. `employee_visas` — visas a person holds (issued, expires, re-entry deadline, OneDrive link, notes)
 29. `user_departments` — departments a scoped login looks after
 30. `user_branches` — branches a scoped login looks after
+31. `crew_legends` — status board codes (code, meaning, colour, category for the daily totals, `system_key` for the codes CrewFlow fills in itself: leave, training, unavailable, travel, arriving, return). 0005 adds WH, OFF, REST, SICK, LEAVE, VACATION, TRAINING, N/A, TRAVEL, ARRIVING, RETURN
+32. `crew_day_status` — a code typed onto the board for one person on one day (unique per person and day); overrides what CrewFlow would show
+33. `crew_trips` — time in another country: travel day, arrival, leaving, the visa used, the booking it follows (`auto_managed` until edited by hand) and any override reason
 
 ### Immutability
 
@@ -196,16 +200,17 @@ Calendar loads compute a lightweight overlap map in memory for indicators; write
 
 ## 6. RBAC
 
-Permission catalog: `src/lib/permissions.ts` (7 groups, 27 keys). Only admins sign in; team members (PMs) have no logins. Roles are stored in the DB and editable at **Administration → Roles & permissions**. `syncRoles()` (`src/server/roles-sync.ts`) runs on every migrate and seed: it keeps the catalog and the three default roles in place, gives Super Admin every permission, and moves users still on a retired role to Higher Authority.
+Permission catalog: `src/lib/permissions.ts` (7 groups, 29 keys). Only admins sign in; team members (PMs) have no logins. Roles are stored in the DB and editable at **Administration → Roles & permissions**. `syncRoles()` (`src/server/roles-sync.ts`) runs on every migrate and seed: it keeps the catalog and the three default roles in place, gives Super Admin every permission, and moves users still on a retired role to Higher Authority.
 
 | Role | Scope |
 |---|---|
 | Super Admin | Everything. The only role with `admin.*` (users, roles & permissions, taxonomy, workspace settings, audit log) |
-| Head of Department (`hod`) | The whole workflow: crew profiles, documents and assets, projects, allocations, replacements, conflict overrides, availability, history, analytics and exports. No access control |
+| Head of Department (`hod`) | The whole workflow: crew profiles, documents and assets, projects, allocations, replacements, conflict overrides, availability, the status board (`board.update`), trips (`travel.manage`), history, analytics and exports. No access control |
 | Higher Authority | Read-only monitoring: projects, schedule, team, history, analytics and exports. Document numbers are masked |
 
 - All three roles see every project. **Crew scope** (2.1.0): each login looks after "All" or a chosen list of departments and branches (Administration → Users). Super Admin always sees everything. Scope is enforced on the server (`src/server/scope.ts`): crew lists, profiles, documents, assets, visas, availability, allocations, lookups, search and the calendar only include crew in scope, and out-of-scope crew answer "Crew member not found."
 - `employees.view_sensitive` controls whether OneDrive links on documents and visas are shown; without it the link is hidden ("File link hidden for your role"). Links are never written to the audit log. Document and visa numbers are not stored at all.
+- **New keys on upgrade** (2.2.0): a permission with `since` is granted once to the default roles that include it, then recorded in the `roles.known_permission_keys` setting. If an admin later removes it from a role, it stays removed.
 - Retired roles (management, project/production manager, production/project coordinator) are removed on migrate. The four job titles still exist as **designations** for team members.
 
 ---
@@ -269,7 +274,7 @@ The first admin is never a hard-coded account:
 
 ```bash
 npx tsc --noEmit     # clean
-npm test             # 56 tests / 9 files, all passing
+npm test             # 67 tests / 10 files, all passing
 npm run build        # production build succeeds
 ```
 
@@ -281,6 +286,7 @@ Test files (`tests/`):
 - `team-and-analytics.test.ts` (4) — analytics month buckets span the selected window; deactivation refused while upcoming bookings exist and allowed once they are cancelled; inactive people with bookings in range still appear on the calendar.
 - `employee-records.test.ts` (4) — document expiry classification, OneDrive link hiding and audit redaction, department expiry list (active people only, soonest first), asset return auditing and date validation.
 - `crew-records.test.ts` (8) — branch and department scope on crew lists, out-of-scope crew treated as not found, visa due date (expiry vs re-entry) and per-type alert window, expiry auto-filled from validity, expiring visas respect scope, links kept out of the audit log, in-use branch / visa type can't be deleted, level reorder sorts crew by seniority, job title uniqueness per department.
+- `travel-and-board.test.ts` (11) — booking abroad adds a trip on the right visa; days add up across trips with arrival and leaving days counted (KSA-1…KSA-6); low-days warning, hard stop past the allowance and manager override with reason; single-entry and expired visas refused; trips follow their booking until edited by hand and go when it is cancelled; trips respect crew scope; board priority (typed code over trip, job and leave) with the counter kept; two-month limit and scope on typing; default codes, protected automatic codes, in-use codes can't be deleted; new permissions granted once on upgrade.
 - `roles-sync.test.ts` (1) — users on retired roles move to Higher Authority; re-running is safe.
 - `passwords-and-setup.test.ts` (9) — change own password (wrong current, reuse, other sessions revoked), admin reset (temporary flag, sessions revoked, no self-reset, password never in audit), new users must change password, first-run setup once only, environment parsing and Live config checks.
 - `env-guards.test.ts` (5) — seed/reset refuse on Live; Live refuses to start without a hosted database or with a placeholder secret; no built-in session secret on Live.
@@ -336,6 +342,19 @@ Session cookie: `pf_session` (httpOnly, sameSite=lax, secure in production, 30-d
 ## 13. Build Notes & Change Log
 
 Entries from 1.1.0 onward start with the app version (see Conventions).
+
+### 2.2.0 — 2026-12-12 — Status board, travel and visa days (M3)
+- **Status board** (Schedule → Status board): one cell per person per day for a month. Jobs fill in with the project's **board code** (or its project code), approved leave and training with their codes, and trips with TRAVEL / ARRIVING / RETURN. Anyone with `board.update` clicks a day (shift-click for a range or several people) and types a code such as WH or OFF, with an optional note; a typed code wins, and "Clear typed code" brings CrewFlow's value back. Daily totals per category (on a job, warehouse, travelling, off, leave, sick, nothing planned) count everyone matching the filters. They show as small chips (only categories with anyone in them; hover for every number) in one row pinned to the bottom of the rows layout, or one column pinned to the right of the sheet layout, so they stay in view with hundreds of crew. Layout switches between people as rows and people as columns (like the old sheet); the choice is remembered per browser.
+- **Board codes** (Administration → Crew setup): add, rename, recolour, reorder and switch off codes, and choose what each counts as. Codes CrewFlow fills in itself can be renamed but not deleted or switched off; a code already on the board can only be switched off.
+- **Trips and the Travel page** (People → Travel): booking someone on a job in another country (project country, or the venue's) adds a trip automatically, linked to the visa valid on arrival. The trip moves with the booking and is removed if the booking is cancelled, until someone edits it by hand. Trips can also be added by hand, with an optional travel day before arrival. The page lists current, upcoming and past trips and warns about arrivals and departures in the next 14 days and visas running out of days. Needs a country on each branch; the page says which branches have none.
+- **Visa day counter**: visa types get "Days allowed in the country" (total across trips, e.g. 90) and "Warn when this many days are left". Every day of a trip counts, arrival and leaving days included, and the count carries on across trips on the same visa (KSA-1…KSA-4, then KSA-5… on the next trip); a new visa starts again at 1. Shown on the board under each code, on the Travel page and on the Visas tab ("34 of 90 days"). Going past the allowance, a single-entry visa already used, a trip outside the visa's dates or no visa at all **blocks** the booking or trip; a manager with the override permission can approve it with a written reason. Nearing the limit warns.
+- **Projects** get a board code and a country. Picking a venue fills in its country.
+- **Sample data** (`npm run db:demo`): 43 sample crew across five departments (staff, mission visa, freelancers), 11 projects with board codes and their bookings, visas, leave and WH / OFF days, for trying the board at a realistic size.
+- **Edit forms no longer reset fields they didn't send.** Zod 4 applies `.default()` inside `.partial()`, so a partial edit could silently put an "In use" switch or warning days back to their defaults. Edit routes now use `parsePatch()`, which keeps only the fields in the request.
+- New permissions `board.update` and `travel.manage` (HOD and Super Admin; existing HOD roles get them once on upgrade).
+- New API: `/api/board`, `/api/board/cells`, `/api/admin/legends` (+ `/order`), `/api/trips`, `/api/trips/[id]`, `/api/trips/preview`, `/api/trips/alerts`.
+- Migration `0005_board_legends_and_trips.sql` runs on the next start.
+- Tests: 67 across 10 files (new `travel-and-board.test.ts`).
 
 ### 2.1.0 — 2026-12-11 — Branches, levels, visas and crew scope (M2)
 - **Team is now Crew** in the navigation, pages, dialogs and messages.
@@ -438,5 +457,8 @@ Entries from 1.1.0 onward start with the app version (see Conventions).
 - **Notifications are in-app only** (no email/SMS transport configured).
 - **PGlite is local only.** Demo and Live require managed PostgreSQL (`DATABASE_URL`); run `npm run db:migrate` during release.
 - **Crew scope doesn't cover everything yet.** Analytics, the overview numbers, exports and project staffing lists still count all crew. Scope covers crew records, visas, documents, assets, availability, allocations, lookups, search and the calendar.
+- **Visa module (later).** Visa types only carry a total of allowed days. Per-trip limits (e.g. 30 days per entry), visa categories with their own entry rules and the full visa history per person need their own module.
+- **The visa counter needs branch countries.** Automatic trips only appear when the person's branch has a country and the job's country (or venue's) is different.
+- **Trips aren't drawn on the Crew Calendar.** The status board is the day-by-day view of travel and visa days.
 - Crew don't sign in (planned for a later milestone).
 - Possible next work: email digests, calendar two-way sync, editable project staffing templates, richer audit diff viewer, e2e Playwright coverage.

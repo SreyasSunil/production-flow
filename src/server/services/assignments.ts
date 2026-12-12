@@ -16,6 +16,7 @@ import { detectConflicts, hasBlockingConflicts, conflictSummaryText } from "@/se
 import { notifyAssignmentStakeholders, recordAssignmentEvent, writeAudit } from "@/server/events";
 import { selectAssignments, mapAssignment } from "@/server/repository";
 import { formatRange } from "@/lib/dates";
+import { syncTripForAssignment } from "@/server/services/travel";
 import type { AssignmentRow, Conflict, Paginated } from "@/lib/types";
 
 export type RequestMeta = { ip?: string | null; userAgent?: string | null };
@@ -254,6 +255,8 @@ export async function createAssignment(
     return row.id;
   });
 
+  // A job abroad gets its trip (and visa day count) straight away.
+  await syncTripForAssignment(db, user.id, created);
   return getAssignment(db, created);
 }
 
@@ -413,6 +416,7 @@ export async function updateAssignment(
     });
   });
 
+  await syncTripForAssignment(db, user.id, id);
   return getAssignment(db, id);
 }
 
@@ -519,6 +523,7 @@ export async function bulkAssign(
   }
 
   const status = (input.status ?? "planned") as "planned";
+  const createdIds: string[] = [];
 
   await db.transaction(async (tx) => {
     const txdb = tx as unknown as AppDatabase;
@@ -538,6 +543,7 @@ export async function bulkAssign(
           overrideReason: input.overrideConflicts ? input.overrideReason ?? null : null,
         })
         .returning({ id: projectAssignments.id });
+      createdIds.push(row.id);
 
       const employeeConflict = conflictsByEmployee.find((c) => c.employeeId === employeeId);
       await recordAssignmentEvent(txdb, {
@@ -579,6 +585,7 @@ export async function bulkAssign(
     });
   });
 
+  for (const id of createdIds) await syncTripForAssignment(db, user.id, id);
   return { created: input.employeeIds.length, conflicts: conflictsByEmployee };
 }
 

@@ -1,10 +1,21 @@
 import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
 import type { AuthUser } from "@/lib/auth";
-import { branches, crewLevels, designations, employeeVisas, employees, visaTypes } from "@/server/db/schema";
+import {
+  branches,
+  crewDayStatus,
+  crewLegends,
+  crewLevels,
+  designations,
+  employeeVisas,
+  employees,
+  visaTypes,
+} from "@/server/db/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { writeAudit } from "@/server/events";
-import type { BranchRow, CrewLevelRow, VisaTypeRow } from "@/lib/types";
+import { countryName } from "@/lib/countries";
+import { syncTripsForEmployee } from "@/server/services/travel";
+import type { BranchRow, CrewLevelRow, LegendCategory, LegendRow, VisaTypeRow } from "@/lib/types";
 
 /*
  * Crew setup: branches, hierarchy levels and visa types. Managed by admins with `admin.taxonomy`.
@@ -13,7 +24,7 @@ import type { BranchRow, CrewLevelRow, VisaTypeRow } from "@/lib/types";
 
 type RequestMeta = { ip?: string | null; userAgent?: string | null };
 
-async function assertUniqueName<T extends { id: unknown; name: unknown }>(
+async function assertUniqueName(
   db: AppDatabase,
   table: typeof branches | typeof crewLevels | typeof visaTypes,
   name: string,
@@ -61,7 +72,7 @@ export async function createBranch(db: AppDatabase, actor: AuthUser, input: Bran
     .values({
       name: input.name,
       code,
-      country: input.country ?? null,
+      country: countryName(input.country),
       timezone: input.timezone ?? "Asia/Dubai",
       color: input.color ?? "#0ea5e9",
       isActive: input.isActive ?? true,
@@ -99,7 +110,7 @@ export async function updateBranch(
     .set({
       name: patch.name ?? current.name,
       code,
-      country: patch.country !== undefined ? patch.country : current.country,
+      country: patch.country !== undefined ? countryName(patch.country) : current.country,
       timezone: patch.timezone ?? current.timezone,
       color: patch.color ?? current.color,
       isActive: patch.isActive ?? current.isActive,
@@ -116,6 +127,11 @@ export async function updateBranch(
     after: row,
     ...meta,
   });
+  // Moving a branch to another country changes who is abroad on which job.
+  if (row.country !== current.country) {
+    const crew = await db.select({ id: employees.id }).from(employees).where(eq(employees.branchId, id));
+    for (const member of crew) await syncTripsForEmployee(db, actor.id, member.id);
+  }
   return row;
 }
 
@@ -273,6 +289,8 @@ export async function listVisaTypes(db: AppDatabase): Promise<VisaTypeRow[]> {
       maxStayDays: visaTypes.maxStayDays,
       entries: visaTypes.entries,
       alertDays: visaTypes.alertDays,
+      allowedDays: visaTypes.allowedDays,
+      stayWarnDays: visaTypes.stayWarnDays,
       notes: visaTypes.notes,
       isActive: visaTypes.isActive,
       holderCount: count(employeeVisas.id),
@@ -291,6 +309,8 @@ type VisaTypeInput = {
   maxStayDays?: number | null;
   entries?: "single" | "multiple";
   alertDays?: number;
+  allowedDays?: number | null;
+  stayWarnDays?: number;
   notes?: string | null;
   isActive?: boolean;
 };
@@ -301,11 +321,13 @@ export async function createVisaType(db: AppDatabase, actor: AuthUser, input: Vi
     .insert(visaTypes)
     .values({
       name: input.name,
-      country: input.country ?? null,
+      country: countryName(input.country),
       validityDays: input.validityDays ?? null,
       maxStayDays: input.maxStayDays ?? null,
       entries: input.entries ?? "multiple",
       alertDays: input.alertDays ?? 30,
+      allowedDays: input.allowedDays ?? null,
+      stayWarnDays: input.stayWarnDays ?? 10,
       notes: input.notes ?? null,
       isActive: input.isActive ?? true,
     })
@@ -336,11 +358,13 @@ export async function updateVisaType(
     .update(visaTypes)
     .set({
       name: patch.name ?? current.name,
-      country: patch.country !== undefined ? patch.country : current.country,
+      country: patch.country !== undefined ? countryName(patch.country) : current.country,
       validityDays: patch.validityDays !== undefined ? patch.validityDays : current.validityDays,
       maxStayDays: patch.maxStayDays !== undefined ? patch.maxStayDays : current.maxStayDays,
       entries: patch.entries ?? current.entries,
       alertDays: patch.alertDays ?? current.alertDays,
+      allowedDays: patch.allowedDays !== undefined ? patch.allowedDays : current.allowedDays,
+      stayWarnDays: patch.stayWarnDays ?? current.stayWarnDays,
       notes: patch.notes !== undefined ? patch.notes : current.notes,
       isActive: patch.isActive ?? current.isActive,
       updatedAt: new Date(),
@@ -387,4 +411,142 @@ export async function assertBranchesExist(db: AppDatabase, ids: string[]) {
   if (!ids.length) return;
   const rows = await db.select({ id: branches.id }).from(branches).where(inArray(branches.id, ids));
   if (rows.length !== new Set(ids).size) throw new ValidationError("One of the chosen branches no longer exists.");
+}
+
+/* ------------------------------- Legends ------------------------------- */
+
+export async function listLegends(db: AppDatabase): Promise<LegendRow[]> {
+  const rows = await db
+    .select({
+      id: crewLegends.id,
+      code: crewLegends.code,
+      name: crewLegends.name,
+      color: crewLegends.color,
+      category: crewLegends.category,
+      systemKey: crewLegends.systemKey,
+      sortOrder: crewLegends.sortOrder,
+      isActive: crewLegends.isActive,
+      useCount: count(crewDayStatus.id),
+    })
+    .from(crewLegends)
+    .leftJoin(crewDayStatus, eq(crewDayStatus.legendId, crewLegends.id))
+    .groupBy(crewLegends.id)
+    .orderBy(asc(crewLegends.sortOrder), asc(crewLegends.code));
+  return rows.map((row) => ({ ...row, useCount: Number(row.useCount) }));
+}
+
+type LegendInput = { code: string; name: string; color?: string; category?: LegendCategory; isActive?: boolean };
+
+async function assertCodeFree(db: AppDatabase, code: string, exceptId?: string) {
+  const rows = await db
+    .select({ id: crewLegends.id })
+    .from(crewLegends)
+    .where(and(sql`upper(${crewLegends.code}) = upper(${code})`, exceptId ? ne(crewLegends.id, exceptId) : undefined))
+    .limit(1);
+  if (rows.length) throw new ConflictError(`The code ${code.toUpperCase()} is already in use.`);
+}
+
+export async function createLegend(db: AppDatabase, actor: AuthUser, input: LegendInput, meta: RequestMeta = {}) {
+  const code = input.code.trim().toUpperCase();
+  await assertCodeFree(db, code);
+  const [last] = await db.select({ order: sql<number>`coalesce(max(${crewLegends.sortOrder}), 0)` }).from(crewLegends);
+  const [row] = await db
+    .insert(crewLegends)
+    .values({
+      code,
+      name: input.name,
+      color: input.color ?? "#64748b",
+      category: input.category ?? "other",
+      isActive: input.isActive ?? true,
+      sortOrder: Number(last?.order ?? 0) + 10,
+    })
+    .returning();
+  await writeAudit(db, {
+    actorId: actor.id,
+    action: "legend.created",
+    entityType: "legend",
+    entityId: row.id,
+    summary: `Created board code ${row.code} (${row.name}).`,
+    after: row,
+    ...meta,
+  });
+  return row;
+}
+
+export async function updateLegend(db: AppDatabase, actor: AuthUser, id: string, patch: Partial<LegendInput>, meta: RequestMeta = {}) {
+  const [current] = await db.select().from(crewLegends).where(eq(crewLegends.id, id)).limit(1);
+  if (!current) throw new NotFoundError("Code not found.");
+  const code = patch.code ? patch.code.trim().toUpperCase() : current.code;
+  if (code !== current.code) await assertCodeFree(db, code, id);
+  if (current.systemKey && patch.isActive === false) {
+    throw new ConflictError(`${current.code} is filled in by CrewFlow and can't be switched off. You can rename or recolour it.`);
+  }
+  const [row] = await db
+    .update(crewLegends)
+    .set({
+      code,
+      name: patch.name ?? current.name,
+      color: patch.color ?? current.color,
+      // A system code keeps its meaning so the board's daily totals stay right.
+      category: current.systemKey ? current.category : (patch.category ?? current.category),
+      isActive: patch.isActive ?? current.isActive,
+      updatedAt: new Date(),
+    })
+    .where(eq(crewLegends.id, id))
+    .returning();
+  await writeAudit(db, {
+    actorId: actor.id,
+    action: "legend.updated",
+    entityType: "legend",
+    entityId: id,
+    summary: `Updated board code ${current.code}.`,
+    before: current,
+    after: row,
+    ...meta,
+  });
+  return row;
+}
+
+export async function deleteLegend(db: AppDatabase, actor: AuthUser, id: string, meta: RequestMeta = {}) {
+  const [current] = await db.select().from(crewLegends).where(eq(crewLegends.id, id)).limit(1);
+  if (!current) throw new NotFoundError("Code not found.");
+  if (current.systemKey) throw new ConflictError(`${current.code} is filled in by CrewFlow and can't be deleted.`);
+  const [usage] = await db.select({ total: count() }).from(crewDayStatus).where(eq(crewDayStatus.legendId, id));
+  if (Number(usage?.total ?? 0) > 0) {
+    throw new ConflictError(`${current.code} is used on ${usage.total} day${Number(usage.total) === 1 ? "" : "s"} of the board. Switch it off instead so those days keep their code.`);
+  }
+  await db.delete(crewLegends).where(eq(crewLegends.id, id));
+  await writeAudit(db, {
+    actorId: actor.id,
+    action: "legend.deleted",
+    entityType: "legend",
+    entityId: id,
+    summary: `Deleted board code ${current.code}.`,
+    before: current,
+    ...meta,
+  });
+  return { ok: true };
+}
+
+/** Moves codes into the given order (the order the board's code picker shows). */
+export async function reorderLegends(db: AppDatabase, actor: AuthUser, orderedIds: string[], meta: RequestMeta = {}) {
+  const existing = await db.select({ id: crewLegends.id }).from(crewLegends);
+  if (existing.length !== orderedIds.length || existing.some((row) => !orderedIds.includes(row.id))) {
+    throw new ValidationError("The list of codes changed while you were sorting. Refresh and try again.");
+  }
+  await db.transaction(async (tx) => {
+    for (const [index, id] of orderedIds.entries()) {
+      await tx.update(crewLegends).set({ sortOrder: (index + 1) * 10, updatedAt: new Date() }).where(eq(crewLegends.id, id));
+    }
+  });
+  await writeAudit(db, {
+    actorId: actor.id,
+    action: "legend.reordered",
+    entityType: "legend",
+    entityId: null,
+    summary: "Reordered board codes.",
+    after: { orderedIds },
+    ...meta,
+  });
+  return { ok: true };
 }

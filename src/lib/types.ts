@@ -41,6 +41,10 @@ export type ProjectSummary = {
   showDate: string | null;
   loadOutDate: string | null;
   color: string | null;
+  /** Short code shown on the status board; null = use the project code. */
+  boardCode: string | null;
+  /** Where the job is; crew based in another country get a trip. */
+  country: string | null;
   archivedAt: string | null;
   client: ClientRef | null;
   venue: VenueRef | null;
@@ -231,9 +235,111 @@ export type VisaTypeRow = {
   maxStayDays: number | null;
   entries: "single" | "multiple";
   alertDays: number;
+  /** Total days allowed in the country per visa; null = days aren't counted. */
+  allowedDays: number | null;
+  stayWarnDays: number;
   notes: string | null;
   isActive: boolean;
   holderCount: number;
+};
+
+/** How many of a visa's allowed days are used, counting trips already planned. */
+export type VisaDayUsage = {
+  employeeVisaId: string;
+  allowedDays: number | null;
+  usedDays: number;
+  usedToDate: number;
+  remainingDays: number | null;
+  status: "ok" | "low" | "over" | "uncounted";
+};
+
+export type TripRow = {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  employeeColor: string;
+  departmentName: string;
+  branchName: string | null;
+  country: string;
+  countryShort: string;
+  departOn: string | null;
+  entryDate: string;
+  exitDate: string;
+  days: number;
+  employeeVisaId: string | null;
+  visaTypeName: string | null;
+  usage: VisaDayUsage | null;
+  assignmentId: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  autoManaged: boolean;
+  overrideReason: string | null;
+  notes: string | null;
+};
+
+export type TravelAlerts = {
+  movements: Array<TripRow & { kind: "entry" | "exit"; date: string }>;
+  lowVisas: Array<{
+    employeeVisaId: string;
+    employeeId: string;
+    employeeName: string;
+    employeeColor: string;
+    visaTypeName: string;
+    countryShort: string;
+    usage: VisaDayUsage;
+  }>;
+};
+
+export type LegendCategory = "work" | "warehouse" | "off" | "leave" | "sick" | "travel" | "other";
+
+export type LegendRow = {
+  id: string;
+  code: string;
+  name: string;
+  color: string;
+  category: LegendCategory;
+  systemKey: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  useCount: number;
+};
+
+/** One cell of the status board. */
+export type BoardCell = {
+  code: string;
+  color: string;
+  category: LegendCategory;
+  /** Where the code came from: typed by hand, a trip, a booking or leave. */
+  source: "manual" | "trip" | "job" | "leave";
+  title: string;
+  note?: string | null;
+  /** Day on the visa, e.g. "KSA-5"; with its state for colouring. */
+  counter?: string | null;
+  counterState?: "ok" | "low" | "over" | "no_visa";
+  /** What CrewFlow would show if the manual code were cleared. */
+  autoCode?: string | null;
+};
+
+export type BoardPayload = {
+  from: string;
+  to: string;
+  days: string[];
+  people: Array<{
+    id: string;
+    name: string;
+    color: string;
+    designationName: string;
+    departmentName: string;
+    branchName: string | null;
+    levelName: string | null;
+    crewType: CrewType;
+  }>;
+  cells: Record<string, Record<string, BoardCell>>;
+  /** Per day: how many people are in each category, plus "available" (nothing on the board). */
+  totals: Record<string, Record<LegendCategory | "available", number>>;
+  total: number;
+  page: number;
+  totalPages: number;
 };
 
 export type EmployeeVisaRow = {
@@ -256,6 +362,9 @@ export type EmployeeVisaRow = {
   daysToExpiry: number | null;
   dueDate: string | null;
   dueKind: "expiry" | "re_entry" | null;
+  allowedDays: number | null;
+  /** Days used on this visa, counting planned trips. Null when days aren't counted. */
+  usage: VisaDayUsage | null;
 };
 
 export type ExpiringVisaRow = EmployeeVisaRow & {
@@ -321,7 +430,7 @@ export type AvailabilityRow = {
 };
 
 export type Conflict = {
-  type: "overlap" | "availability" | "inactive_employee" | "outside_project" | "role_mismatch";
+  type: "overlap" | "availability" | "inactive_employee" | "outside_project" | "role_mismatch" | "visa";
   severity: "error" | "warning" | "info";
   message: string;
   assignmentId?: string;
@@ -546,6 +655,7 @@ export type AdminData = {
   }>;
   branches: BranchRow[];
   levels: CrewLevelRow[];
+  legends: LegendRow[];
   visaTypes: VisaTypeRow[];
   skills: Array<{ id: string; name: string; category: string; employeeCount: number }>;
   settings: Record<string, unknown>;
@@ -590,11 +700,11 @@ export type LookupsPayload = {
   }>;
   departments: Array<{ id: string; name: string; code: string; color: string }>;
   clients: Array<{ id: string; name: string }>;
-  venues: Array<{ id: string; name: string; city: string | null }>;
+  venues: Array<{ id: string; name: string; city: string | null; country: string | null }>;
   skills: Array<{ id: string; name: string; category: string }>;
   users: Array<{ id: string; name: string; email: string }>;
   roles: Array<{ id: string; key: string; name: string; rank: number }>;
-  branches: Array<{ id: string; name: string; code: string; color: string; isActive: boolean }>;
+  branches: Array<{ id: string; name: string; code: string; country: string | null; color: string; isActive: boolean }>;
   levels: Array<{ id: string; name: string; rank: number; color: string }>;
   visaTypes: Array<{
     id: string;
@@ -602,6 +712,16 @@ export type LookupsPayload = {
     country: string | null;
     validityDays: number | null;
     alertDays: number;
+    allowedDays: number | null;
+    isActive: boolean;
+  }>;
+  legends: Array<{
+    id: string;
+    code: string;
+    name: string;
+    color: string;
+    category: LegendCategory;
+    systemKey: string | null;
     isActive: boolean;
   }>;
   /** The viewer's departments and branches (null = all), so forms only offer what they may use. */

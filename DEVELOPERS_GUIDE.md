@@ -30,6 +30,7 @@ Useful commands:
 | `npm run db:migrate` | Apply/generate schema |
 | `npm run db:seed` | Bootstrap the empty workspace (roles, designations, admin) |
 | `npm run db:reset` | Truncate all tables + restore the empty workspace |
+| `npm run db:demo` | Add sample crew, projects, visas and bookings (once; not on Live; stop the dev server first) |
 | `npx tsx scripts/reset.ts --no-seed` | Truncate only |
 
 > **Stop the dev server before running seed/reset.** PGlite is a single-process file database and concurrent writers can corrupt or lock the directory.
@@ -179,14 +180,22 @@ Calendar conflict indicators are computed in memory for display; writes always r
 
 ## 6. RBAC
 
-- Catalog: `src/lib/permissions.ts` (`PERMISSIONS`, 27 keys across Projects, Assignments, People, Calendar, History, Analytics, Administration).
+- Catalog: `src/lib/permissions.ts` (`PERMISSIONS`, 29 keys across Projects, Assignments, People, Calendar, History, Analytics, Administration).
 - Defaults: `DEFAULT_ROLES` — Super Admin (everything), Head of Department (every non-`admin.*` permission) and Higher Authority (view, history, analytics, exports). Team members do not sign in. Editable in **Administration → Roles & permissions**.
-- `syncRoles(db)` in `src/server/roles-sync.ts` runs from `scripts/migrate.ts` and `scripts/seed.ts`. It is idempotent: upserts the catalog, creates missing default roles, gives Super Admin every key, and moves users off `LEGACY_ROLE_KEYS` to Higher Authority before deleting those roles. When you add a permission, decide whether HOD (`WORKFLOW_PERMISSIONS`) or Higher Authority (`VIEW_PERMISSIONS`) gets it; existing databases pick up new keys for Super Admin on the next migrate, other roles via the admin screen.
+- `syncRoles(db)` in `src/server/roles-sync.ts` runs from `scripts/migrate.ts` and `scripts/seed.ts`. It is idempotent: upserts the catalog, creates missing default roles, gives Super Admin every key, and moves users off `LEGACY_ROLE_KEYS` to Higher Authority before deleting those roles. When you add a permission, decide whether HOD (`WORKFLOW_PERMISSIONS`) or Higher Authority (`VIEW_PERMISSIONS`) gets it; existing databases pick up new keys for Super Admin on the next migrate. Give a new key `since: "x.y.z"` and the default roles that include it get it once on upgrade (tracked in the `roles.known_permission_keys` setting), without overriding later admin choices.
 - Checks: `requireApiPermission(key)` in routes; `can(user, key)` client-side for UI only.
 - Project scope: all three login roles are global (`isGlobalRole`). The scoped path (projects a user created or is staffed on, managerial designation for managerial actions) is kept for any custom role added later.
 - Sensitive data: document and visa numbers are not stored. `employees.view_sensitive` decides whether OneDrive links are returned (`visibleLink()` in `src/server/services/employee-records.ts`); without it the API sends `link: null, linkHidden: true`. Never put links in audit metadata.
 - Crew scope: `AuthUser.crewScope` holds the login's department and branch ids (`null` = all; Super Admin is always all). Use `crewScopeCondition(user)` in queries over `employees`, and `assertCrewAccess(db, user, employeeId)` before reading or changing anything that belongs to one crew member: out-of-scope crew throw "Crew member not found." so their existence isn't revealed. Any new crew-facing query must apply one of them.
 - Never trust IDs or permissions from the client — always re-check server-side.
+- PATCH routes parse with `parsePatch(req, schema.partial())`, not `parseBody`. Zod 4 still applies `.default()` to missing fields of a partial schema, so `parseBody` would reset them.
+
+### Status board and travel (2.2.0)
+
+- `src/server/services/board.ts` → `getBoard()` resolves each cell in order: typed code (`crew_day_status`), trip travel / arrival / leaving day, booking (project `board_code` or code), approved availability mapped by legend `system_key`, then plain "in the country". Totals count everyone matching the filters, not just the page.
+- `src/server/services/travel.ts` owns trips and visa days. `syncTripForAssignment()` runs after every booking create / update / bulk add; `syncTripsForProject()` / `syncTripsForEmployee()` after a project's country or dates, or a person's branch, change. Trips edited by hand (`auto_managed = false`) are never touched by the sync.
+- Visa days are the union of trip days per visa from the first trip, so the board shows the right KSA-n in any month. `checkTrip()` returns conflicts (error = blocks, warning = nearing the limit); `visaConflictsForBooking()` feeds them into `detectConflicts()`.
+- Country matching goes through `src/lib/countries.ts` (`sameCountry`, `countryShort`), so "KSA", "Saudi" and "Saudi Arabia" line up.
 
 ---
 
@@ -240,6 +249,7 @@ Required coverage:
 - **Scheduling:** clean allocation, double-booking, cancelled rows ignored, leave/availability, inactive team members, outside-project warning, edit exclusion, role mismatch.
 - **Authorization:** exactly three login roles, full super-admin catalog, `admin.*` only for Super Admin, HOD workflow rights, Higher Authority read-only and masked, global-role policy, project visibility, managerial access, unknown project. `roles-sync.test.ts` covers retiring legacy roles.
 - **Employee records:** document expiry status, link hiding and audit redaction, expiring list, asset return audit and date validation.
+- **Travel and board:** visa days across trips, low-days warning and hard stop with override, single-entry and expired visas, trips following bookings and stopping once edited, board cell priority and counter, code delete guards, new permissions granted once.
 - **Crew records:** branch/department scope, out-of-scope = not found, visa due date and alert window, expiry from validity, delete guards for in-use branches and visa types, level reorder and seniority sort, job title uniqueness per department.
 - **Passwords and setup:** own change, admin reset, forced change, first-run setup once only, Live config and seed guards.
 - **History integrity:** event per mutation with original values retained, conflict block + authorized override, override permission rejection, DB-level immutability for both tables.

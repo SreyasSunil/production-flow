@@ -21,6 +21,8 @@ import { addDaysOnly, daysInclusive, toDateOnly, todayDateOnly } from "@/lib/dat
 import type { ProjectDetail, ProjectSummary, StaffingRequirement } from "@/lib/types";
 import type { ProjectStatus, Priority, ProjectType } from "@/lib/constants";
 import { listHistory } from "@/server/services/history";
+import { syncTripsForProject } from "@/server/services/travel";
+import { countryName } from "@/lib/countries";
 
 type RequestMeta = { ip?: string | null; userAgent?: string | null };
 
@@ -40,6 +42,8 @@ type ProjectBaseRow = {
   strikeDate: string | null;
   loadOutDate: string | null;
   color: string | null;
+  boardCode: string | null;
+  country: string | null;
   archivedAt: Date | null;
   description: string | null;
   notes: string | null;
@@ -71,6 +75,8 @@ function baseColumns() {
     strikeDate: projects.strikeDate,
     loadOutDate: projects.loadOutDate,
     color: projects.color,
+    boardCode: projects.boardCode,
+    country: projects.country,
     archivedAt: projects.archivedAt,
     description: projects.description,
     notes: projects.notes,
@@ -158,6 +164,8 @@ async function enrich(db: AppDatabase, rows: ProjectBaseRow[]): Promise<ProjectS
       showDate: row.showDate ? String(row.showDate).slice(0, 10) : null,
       loadOutDate: row.loadOutDate ? String(row.loadOutDate).slice(0, 10) : null,
       color: row.color,
+      boardCode: row.boardCode,
+      country: row.country,
       archivedAt: row.archivedAt ? new Date(row.archivedAt).toISOString() : null,
       client: row.clientId && row.clientName ? { id: row.clientId, name: row.clientName } : null,
       venue:
@@ -430,6 +438,8 @@ export async function createProject(
         loadOutDate: (input.loadOutDate as string | null) ?? null,
         timezone: (input.timezone as string) ?? "UTC",
         color: (input.color as string | null) ?? null,
+        boardCode: ((input.boardCode as string | null) ?? null)?.toUpperCase() || null,
+        country: countryName(input.country as string | null),
         createdById: user.id,
       })
       .returning({ id: projects.id });
@@ -522,6 +532,9 @@ export async function updateProject(
         loadOutDate: patch.loadOutDate !== undefined ? (patch.loadOutDate as string | null) : current.loadOutDate,
         timezone: (patch.timezone as string) ?? current.timezone,
         color: patch.color !== undefined ? (patch.color as string | null) : current.color,
+        boardCode:
+          patch.boardCode !== undefined ? ((patch.boardCode as string | null)?.toUpperCase() || null) : current.boardCode,
+        country: patch.country !== undefined ? countryName(patch.country as string | null) : current.country,
         updatedAt: new Date(),
       })
       .where(eq(projects.id, id));
@@ -552,6 +565,10 @@ export async function updateProject(
     });
   });
 
+  // Changing where the job is, or its dates, moves the crew's trips with it.
+  if (patch.country !== undefined || patch.venueId !== undefined || patch.startDate !== undefined || patch.endDate !== undefined) {
+    await syncTripsForProject(db, user.id, id);
+  }
   return getProjectDetail(db, user, id);
 }
 
@@ -651,6 +668,8 @@ export async function duplicateProject(
         loadOutDate: shift(source.loadOutDate),
         timezone: source.timezone,
         color: source.color,
+        boardCode: source.boardCode,
+        country: source.country,
         createdById: user.id,
       })
       .returning({ id: projects.id });

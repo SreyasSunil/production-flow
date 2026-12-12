@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/layout-bits";
 import { FormActions, FormError, FormGrid } from "@/components/forms/form-utils";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { DocumentStatusChip, FileLink } from "@/components/team/documents-panel";
+import { UsagePill } from "@/components/team/usage-pill";
 import { apiFetch, ApiError, queryKeys } from "@/lib/client";
 import { useLookups } from "@/lib/queries";
 import { addDaysOnly, formatDate } from "@/lib/dates";
@@ -94,6 +95,7 @@ export function VisasPanel({
                         days={visa.daysToExpiry}
                         reEntry={visa.dueKind === "re_entry"}
                       />
+                      {visa.usage ? <UsagePill usage={visa.usage} /> : null}
                     </div>
                     <div className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-slate-500">
                       {visa.country ? <span>{visa.country}</span> : null}

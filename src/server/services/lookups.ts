@@ -14,6 +14,7 @@ import {
   users,
   venues,
   visaTypes,
+  crewLegends,
 } from "@/server/db/schema";
 import { visibleProjectCondition } from "@/server/authz";
 import { crewScopeCondition } from "@/server/scope";
@@ -34,6 +35,7 @@ export async function getLookups(db: AppDatabase, user: AuthUser) {
     branchRows,
     levelRows,
     visaTypeRows,
+    legendRows,
   ] = await Promise.all([
       db
         .select({
@@ -91,14 +93,21 @@ export async function getLookups(db: AppDatabase, user: AuthUser) {
         .orderBy(asc(departments.name)),
       db.select({ id: clients.id, name: clients.name }).from(clients).orderBy(asc(clients.name)),
       db
-        .select({ id: venues.id, name: venues.name, city: venues.city })
+        .select({ id: venues.id, name: venues.name, city: venues.city, country: venues.country })
         .from(venues)
         .orderBy(asc(venues.name)),
       db.select({ id: skills.id, name: skills.name, category: skills.category }).from(skills).orderBy(asc(skills.name)),
       db.select({ id: users.id, name: users.name, email: users.email }).from(users).orderBy(asc(users.name)),
       db.select({ id: roles.id, key: roles.key, name: roles.name, rank: roles.rank }).from(roles).orderBy(asc(roles.rank)),
       db
-        .select({ id: branches.id, name: branches.name, code: branches.code, color: branches.color, isActive: branches.isActive })
+        .select({
+          id: branches.id,
+          name: branches.name,
+          code: branches.code,
+          country: branches.country,
+          color: branches.color,
+          isActive: branches.isActive,
+        })
         .from(branches)
         .orderBy(asc(branches.name)),
       db
@@ -112,10 +121,23 @@ export async function getLookups(db: AppDatabase, user: AuthUser) {
           country: visaTypes.country,
           validityDays: visaTypes.validityDays,
           alertDays: visaTypes.alertDays,
+          allowedDays: visaTypes.allowedDays,
           isActive: visaTypes.isActive,
         })
         .from(visaTypes)
         .orderBy(asc(visaTypes.name)),
+      db
+        .select({
+          id: crewLegends.id,
+          code: crewLegends.code,
+          name: crewLegends.name,
+          color: crewLegends.color,
+          category: crewLegends.category,
+          systemKey: crewLegends.systemKey,
+          isActive: crewLegends.isActive,
+        })
+        .from(crewLegends)
+        .orderBy(asc(crewLegends.sortOrder), asc(crewLegends.code)),
     ]);
 
   return {
@@ -139,6 +161,7 @@ export async function getLookups(db: AppDatabase, user: AuthUser) {
     branches: branchRows,
     levels: levelRows,
     visaTypes: visaTypeRows,
+    legends: legendRows,
     /** The viewer's own scope, so forms can offer only departments and branches they may use. */
     crewScope: user.crewScope,
   };

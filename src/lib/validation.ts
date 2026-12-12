@@ -176,6 +176,16 @@ export const assetUpdateSchema = assetBaseSchema.partial().refine(issuedBeforeRe
 
 /* ------------------------------ Projects ------------------------------ */
 
+/** Short code for the status board, e.g. GITEX. Empty means "use the project code". */
+const boardCode = z
+  .string()
+  .trim()
+  .max(16, "Keep the board code to 16 characters.")
+  .regex(/^[A-Za-z0-9][A-Za-z0-9 &/._-]*$/, "Use letters, numbers and simple symbols.")
+  .or(z.literal(""))
+  .nullish()
+  .transform((value) => (value ? value.toUpperCase() : null));
+
 export const projectCreateSchema = z
   .object({
     name: z.string().trim().min(2, "Project name is required.").max(200),
@@ -204,6 +214,8 @@ export const projectCreateSchema = z
       .string()
       .regex(/^#[0-9a-fA-F]{6}$/)
       .nullish(),
+    boardCode: boardCode,
+    country: nullableText(80),
     staffingRequirements: z
       .array(
         z.object({
@@ -243,6 +255,8 @@ export const projectUpdateSchema = z.object({
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .nullish(),
+  boardCode: boardCode,
+  country: nullableText(80),
   staffingRequirements: z
     .array(
       z.object({
@@ -455,8 +469,87 @@ export const visaTypeSchema = z.object({
   maxStayDays: optionalDays,
   entries: z.enum(["single", "multiple"]).default("multiple"),
   alertDays: z.coerce.number().int().min(1).max(365).default(30),
+  allowedDays: optionalDays,
+  stayWarnDays: z.coerce.number().int().min(0).max(365).default(10),
   notes: nullableText(1000),
   isActive: z.boolean().default(true),
+});
+
+export const legendSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(1, "Enter a short code, e.g. WH.")
+    .max(16, "Keep the code to 16 characters.")
+    .regex(/^[A-Za-z0-9][A-Za-z0-9 &/._-]*$/, "Use letters, numbers and simple symbols."),
+  name: z.string().trim().min(2, "Describe what the code means.").max(80),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#64748b"),
+  category: z.enum(["work", "warehouse", "off", "leave", "sick", "travel", "other"]).default("other"),
+  isActive: z.boolean().default(true),
+});
+
+export const boardQuerySchema = z.object({
+  from: dateOnly,
+  to: dateOnly,
+  q: z.string().trim().max(100).optional(),
+  departmentId: idSchema.optional(),
+  branchId: idSchema.optional(),
+  levelId: idSchema.optional(),
+  crewType: z.enum(["staff", "freelancer", "mission_visa", "other"]).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(10).max(200).default(50),
+});
+
+export const boardSetSchema = z
+  .object({
+    employeeIds: z.array(idSchema).min(1, "Pick at least one person.").max(100, "Update at most 100 people at once."),
+    startDate: dateOnly,
+    endDate: dateOnly,
+    legendId: idSchema.nullable(),
+    note: nullableText(200),
+  })
+  .refine((value) => value.startDate <= value.endDate, { message: "The end date must be on or after the start date.", path: ["endDate"] });
+
+const tripFields = {
+  country: z.string().trim().min(2, "Choose the country.").max(80),
+  departOn: optionalDate,
+  entryDate: dateOnly,
+  exitDate: dateOnly,
+  employeeVisaId: idSchema.nullish(),
+  notes: nullableText(1000),
+  overrideConflicts: z.boolean().optional(),
+  overrideReason: nullableText(1000),
+};
+
+export const tripCreateSchema = z
+  .object({ employeeId: idSchema, ...tripFields })
+  .refine((value) => value.entryDate <= value.exitDate, { message: "Leaving must be on or after arriving.", path: ["exitDate"] });
+
+export const tripUpdateSchema = z.object({
+  country: tripFields.country.optional(),
+  departOn: optionalDate,
+  entryDate: dateOnly.optional(),
+  exitDate: dateOnly.optional(),
+  employeeVisaId: idSchema.nullish(),
+  notes: nullableText(1000),
+  overrideConflicts: z.boolean().optional(),
+  overrideReason: nullableText(1000),
+});
+
+export const tripPreviewSchema = z.object({
+  employeeId: idSchema,
+  country: tripFields.country,
+  entryDate: dateOnly,
+  exitDate: dateOnly,
+  employeeVisaId: idSchema.nullish(),
+  excludeTripId: idSchema.nullish(),
+});
+
+export const tripFilterSchema = z.object({
+  from: dateOnly.optional(),
+  to: dateOnly.optional(),
+  employeeId: idSchema.optional(),
+  country: z.string().trim().max(80).optional(),
 });
 
 const visaBaseSchema = z.object({

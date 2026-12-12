@@ -14,7 +14,8 @@ import { writeAudit } from "@/server/events";
 import { addDaysOnly, daysInclusive, todayDateOnly } from "@/lib/dates";
 import { assertCrewAccess, crewScopeCondition } from "@/server/scope";
 import { visibleLink } from "@/server/services/employee-records";
-import type { DocumentStatus, EmployeeVisaRow, ExpiringVisaRow } from "@/lib/types";
+import { visaUsageByVisa } from "@/server/services/travel";
+import type { DocumentStatus, EmployeeVisaRow, ExpiringVisaRow, VisaDayUsage } from "@/lib/types";
 
 type RequestMeta = { ip?: string | null; userAgent?: string | null };
 type VisaRecord = typeof employeeVisas.$inferSelect;
@@ -49,7 +50,12 @@ export function visaStatus(
   return { status, daysToExpiry: days, dueDate: due.date, dueKind: due.kind };
 }
 
-function toVisaRow(record: VisaRecord, type: VisaTypeRecord, user: Pick<AuthUser, "permissions">): EmployeeVisaRow {
+function toVisaRow(
+  record: VisaRecord,
+  type: VisaTypeRecord,
+  user: Pick<AuthUser, "permissions">,
+  usage: VisaDayUsage | null = null,
+): EmployeeVisaRow {
   const expiresOn = dateOrNull(record.expiresOn);
   const reEntryExpiresOn = dateOrNull(record.reEntryExpiresOn);
   return {
@@ -67,6 +73,8 @@ function toVisaRow(record: VisaRecord, type: VisaTypeRecord, user: Pick<AuthUser
     ...visibleLink(record.link, user),
     notes: record.notes,
     ...visaStatus(expiresOn, reEntryExpiresOn, type.alertDays),
+    allowedDays: type.allowedDays,
+    usage: type.allowedDays !== null ? usage : null,
   };
 }
 
@@ -114,7 +122,8 @@ export async function listVisas(db: AppDatabase, user: AuthUser, employeeId: str
     .innerJoin(visaTypes, eq(visaTypes.id, employeeVisas.visaTypeId))
     .where(eq(employeeVisas.employeeId, employeeId))
     .orderBy(asc(employeeVisas.expiresOn), asc(visaTypes.name));
-  return rows.map((row) => toVisaRow(row.visa, row.type, user));
+  const usage = await visaUsageByVisa(db, [employeeId]);
+  return rows.map((row) => toVisaRow(row.visa, row.type, user, usage.get(row.visa.id) ?? null));
 }
 
 type VisaInput = {

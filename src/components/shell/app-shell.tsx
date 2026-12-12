@@ -12,7 +12,7 @@ import { Topbar } from "@/components/shell/topbar";
 import { SessionProvider } from "@/components/shell/session";
 import { ALL_NAV_ITEMS, canSeeNav, type SessionUser } from "@/components/shell/nav-config";
 
-const MOBILE_NAV = ["/calendar", "/projects", "/team", "/history"];
+const MOBILE_NAV = ["/calendar", "/board", "/team", "/travel"];
 
 export function AppShell({ user, children }: { user: SessionUser; children: React.ReactNode }) {
   const router = useRouter();
