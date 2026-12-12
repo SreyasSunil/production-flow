@@ -1,4 +1,4 @@
-import { api, parseBody, requireApiPermission, type RouteContext } from "@/lib/api";
+import { api, parsePatch, requireApiPermission, type RouteContext } from "@/lib/api";
 import { employeeUpdateSchema } from "@/lib/validation";
 import { getDb } from "@/server/db/client";
 import { requestMeta } from "@/lib/auth";
@@ -14,7 +14,7 @@ export const GET = api(async (_req, ctx: RouteContext) => {
 export const PATCH = api(async (req, ctx: RouteContext) => {
   const user = await requireApiPermission("employees.update");
   const { id } = await ctx.params;
-  const patch = await parseBody(req, employeeUpdateSchema);
+  const patch = await parsePatch(req, employeeUpdateSchema);
   const db = await getDb();
   const meta = await requestMeta();
   return updateEmployee(db, user, id, patch, meta);

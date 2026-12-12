@@ -12,6 +12,11 @@ export type PermissionDefinition = {
   name: string;
   group: PermissionGroup;
   description?: string;
+  /**
+   * Version that added the key. On upgrade, syncRoles grants it once to the default roles that
+   * should have it, without touching permissions an admin has already customised.
+   */
+  since?: string;
 };
 
 export const PERMISSIONS: PermissionDefinition[] = [
@@ -38,9 +43,23 @@ export const PERMISSIONS: PermissionDefinition[] = [
   { key: "employees.delete", name: "Deactivate crew members", group: "People" },
   {
     key: "employees.view_sensitive",
-    name: "View ID, visa and passport numbers",
+    name: "Open ID, visa and passport files",
     group: "People",
-    description: "Without it, document numbers are masked; expiry dates stay visible.",
+    description: "Shows the OneDrive links to document and visa scans. Dates stay visible without it.",
+  },
+  {
+    key: "board.update",
+    name: "Update the crew status board",
+    group: "People",
+    description: "Type codes such as WH, OFF or SICK onto the board for the crew they look after.",
+    since: "2.2.0",
+  },
+  {
+    key: "travel.manage",
+    name: "Manage travel and trips",
+    group: "People",
+    description: "Add and change trips abroad, which count days against each crew member's visa.",
+    since: "2.2.0",
   },
   { key: "availability.view", name: "View availability", group: "People" },
   { key: "availability.manage", name: "Manage availability & leave", group: "People" },

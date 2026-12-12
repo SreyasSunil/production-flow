@@ -126,6 +126,17 @@ export const crewTypeEnum = pgEnum("crew_type", ["staff", "freelancer", "mission
 
 export const visaEntriesEnum = pgEnum("visa_entries", ["single", "multiple"]);
 
+/** What a status-board code means, so the board can total each day (on a job, in the warehouse, off…). */
+export const legendCategoryEnum = pgEnum("legend_category", [
+  "work",
+  "warehouse",
+  "off",
+  "leave",
+  "sick",
+  "travel",
+  "other",
+]);
+
 export const designationCategoryEnum = pgEnum("designation_category", [
   "management",
   "production",
@@ -408,6 +419,13 @@ export const visaTypes = pgTable(
     validityDays: integer("validity_days"),
     /** Longest single stay allowed in the country, if the visa limits it. */
     maxStayDays: integer("max_stay_days"),
+    /**
+     * Total days the holder may spend in the country on one visa, across every trip. Null means
+     * days aren't counted (residence visas). Drives the KSA-1, KSA-2… counter and the hard stop.
+     */
+    allowedDays: integer("allowed_days"),
+    /** Warn when this many allowed days or fewer are left. */
+    stayWarnDays: integer("stay_warn_days").notNull().default(10),
     entries: visaEntriesEnum("entries").notNull().default("multiple"),
     /** Warn this many days before expiry. */
     alertDays: integer("alert_days").notNull().default(30),
@@ -445,6 +463,82 @@ export const employeeVisas = pgTable(
     index("employee_visas_type_idx").on(t.visaTypeId),
     index("employee_visas_expiry_idx").on(t.expiresOn),
     check("employee_visas_dates_ck", sql`${t.issuedOn} is null or ${t.expiresOn} is null or ${t.issuedOn} <= ${t.expiresOn}`),
+  ],
+);
+
+/**
+ * Codes shown on the crew status board (WH, OFF, SICK…). Job codes come from projects instead.
+ * A system key marks the codes CrewFlow fills in itself (leave, travel days), so they can be
+ * renamed or recoloured but never deleted.
+ */
+export const crewLegends = pgTable(
+  "crew_legends",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    code: varchar("code", { length: 16 }).notNull(),
+    name: varchar("name", { length: 80 }).notNull(),
+    color: varchar("color", { length: 24 }).notNull().default("#64748b"),
+    category: legendCategoryEnum("category").notNull().default("other"),
+    systemKey: varchar("system_key", { length: 32 }),
+    sortOrder: integer("sort_order").notNull().default(100),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("crew_legends_code_uq").on(t.code), uniqueIndex("crew_legends_system_key_uq").on(t.systemKey)],
+);
+
+/** A code typed onto the board for one person on one day. Overrides anything CrewFlow fills in. */
+export const crewDayStatus = pgTable(
+  "crew_day_status",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    legendId: uuid("legend_id")
+      .notNull()
+      .references(() => crewLegends.id, { onDelete: "restrict" }),
+    note: varchar("note", { length: 200 }),
+    updatedById: uuid("updated_by_id").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("crew_day_status_employee_day_uq").on(t.employeeId, t.day), index("crew_day_status_day_idx").on(t.day)],
+);
+
+/**
+ * A stay in another country. Every day from entry to exit (both included) counts against the visa
+ * it is made on. Trips created from a booking follow that booking until someone edits them.
+ */
+export const crewTrips = pgTable(
+  "crew_trips",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    country: varchar("country", { length: 80 }).notNull(),
+    /** Optional day(s) on the road before arriving; shown as TRAVEL and not counted. */
+    departOn: date("depart_on"),
+    entryDate: date("entry_date").notNull(),
+    exitDate: date("exit_date").notNull(),
+    employeeVisaId: uuid("employee_visa_id").references(() => employeeVisas.id, { onDelete: "set null" }),
+    assignmentId: uuid("assignment_id").references(() => projectAssignments.id, { onDelete: "set null" }),
+    /** True while the trip still follows its booking; a manual edit sets it to false. */
+    autoManaged: boolean("auto_managed").notNull().default(false),
+    overrideReason: text("override_reason"),
+    notes: text("notes"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("crew_trips_employee_dates_idx").on(t.employeeId, t.entryDate, t.exitDate),
+    index("crew_trips_visa_idx").on(t.employeeVisaId),
+    index("crew_trips_assignment_idx").on(t.assignmentId),
+    check("crew_trips_dates_ck", sql`${t.entryDate} <= ${t.exitDate}`),
+    check("crew_trips_depart_ck", sql`${t.departOn} is null or ${t.departOn} <= ${t.entryDate}`),
   ],
 );
 
@@ -574,6 +668,10 @@ export const projects = pgTable(
     loadOutDate: date("load_out_date"),
     timezone: varchar("timezone", { length: 64 }).notNull().default("UTC"),
     color: varchar("color", { length: 24 }),
+    /** Short code shown on the status board, e.g. GITEX. Falls back to the project code. */
+    boardCode: varchar("board_code", { length: 16 }),
+    /** Where the job happens. Crew from a branch in another country get a trip automatically. */
+    country: varchar("country", { length: 80 }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

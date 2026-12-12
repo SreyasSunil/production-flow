@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Building2, Layers, Pencil, Plane, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Building2, Layers, LayoutGrid, Pencil, Plane, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -13,17 +13,20 @@ import { EmptyState } from "@/components/ui/layout-bits";
 import { ColorField, FormActions, FormError, FormGrid } from "@/components/forms/form-utils";
 import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { apiFetch, ApiError, queryKeys } from "@/lib/client";
-import { VISA_ENTRY_LABELS } from "@/lib/constants";
-import type { AdminPayload, BranchRow, CrewLevelRow, VisaTypeRow } from "@/lib/types";
+import { CountrySelect } from "@/components/forms/country-select";
+import { LEGEND_CATEGORIES, LEGEND_CATEGORY_LABELS, VISA_ENTRY_LABELS } from "@/lib/constants";
+import { cn } from "@/lib/utils";
+import type { AdminPayload, BranchRow, CrewLevelRow, LegendCategory, LegendRow, VisaTypeRow } from "@/lib/types";
 
-type Kind = "branch" | "level" | "visa-type";
-const ENDPOINT: Record<Kind, string> = { branch: "branches", level: "levels", "visa-type": "visa-types" };
-const NOUN: Record<Kind, string> = { branch: "branch", level: "level", "visa-type": "visa type" };
+type Kind = "branch" | "level" | "visa-type" | "legend";
+const ENDPOINT: Record<Kind, string> = { branch: "branches", level: "levels", "visa-type": "visa-types", legend: "legends" };
+const NOUN: Record<Kind, string> = { branch: "branch", level: "level", "visa-type": "visa type", legend: "board code" };
 
 type Editing =
   | { kind: "branch"; row?: BranchRow }
   | { kind: "level"; row?: CrewLevelRow }
-  | { kind: "visa-type"; row?: VisaTypeRow };
+  | { kind: "visa-type"; row?: VisaTypeRow }
+  | { kind: "legend"; row?: LegendRow };
 
 /**
  * Admin → Crew setup: the reference data crew records hang off. Branches and visa types that are
@@ -52,9 +55,10 @@ export function CrewSetupTab({ data, editable }: { data: AdminPayload; editable:
   });
 
   const reorder = useMutation({
-    mutationFn: (orderedIds: string[]) => apiFetch("/api/admin/levels/order", { method: "PUT", body: { orderedIds } }),
-    onSuccess: () => {
-      toast.success("Level order saved.");
+    mutationFn: ({ kind, orderedIds }: { kind: "levels" | "legends"; orderedIds: string[] }) =>
+      apiFetch(`/api/admin/${kind}/order`, { method: "PUT", body: { orderedIds } }),
+    onSuccess: (_result, { kind }) => {
+      toast.success(kind === "levels" ? "Level order saved." : "Code order saved.");
       refresh();
     },
     onError: (error) => {
@@ -63,12 +67,12 @@ export function CrewSetupTab({ data, editable }: { data: AdminPayload; editable:
     },
   });
 
-  function move(index: number, direction: -1 | 1) {
-    const ids = data.levels.map((level) => level.id);
+  function move(index: number, direction: -1 | 1, kind: "levels" | "legends" = "levels") {
+    const ids = (kind === "levels" ? data.levels : data.legends).map((row) => row.id);
     const target = index + direction;
     if (target < 0 || target >= ids.length) return;
     [ids[index], ids[target]] = [ids[target], ids[index]];
-    reorder.mutate(ids);
+    reorder.mutate({ kind, orderedIds: ids });
   }
 
   return (
@@ -170,6 +174,7 @@ export function CrewSetupTab({ data, editable }: { data: AdminPayload; editable:
               type.country,
               VISA_ENTRY_LABELS[type.entries],
               type.validityDays ? `${type.validityDays} days valid` : null,
+              type.allowedDays ? `${type.allowedDays} days in the country` : null,
               `warn ${type.alertDays} days before`,
               `${type.holderCount} held`,
             ]
@@ -185,6 +190,71 @@ export function CrewSetupTab({ data, editable }: { data: AdminPayload; editable:
                 name: type.name,
                 note: "Only visa types nobody holds can be deleted. Otherwise switch it off so it can't be picked again.",
               })
+            }
+          />
+        ))}
+      </SetupCard>
+
+      <SetupCard
+        className="xl:col-span-3"
+        title="Board codes"
+        description="The codes on the status board, like WH or OFF, and what each one counts as in the daily totals. Codes marked “Automatic” are filled in by CrewFlow from leave and trips."
+        icon={<LayoutGrid className="h-4 w-4 text-slate-400" />}
+        editable={editable}
+        onAdd={() => setEditing({ kind: "legend" })}
+        empty="No board codes yet. Add the codes your team uses, e.g. WH for warehouse days."
+        grid
+      >
+        {data.legends.map((legend, index) => (
+          <Row
+            key={legend.id}
+            color={legend.color}
+            badge={legend.code}
+            name={legend.name}
+            meta={[
+              LEGEND_CATEGORY_LABELS[legend.category],
+              legend.systemKey ? "Automatic" : null,
+              legend.useCount ? `used on ${legend.useCount} day${legend.useCount === 1 ? "" : "s"}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            off={!legend.isActive}
+            editable={editable}
+            onEdit={() => setEditing({ kind: "legend", row: legend })}
+            onDelete={
+              legend.systemKey
+                ? undefined
+                : () =>
+                    setRemoving({
+                      kind: "legend",
+                      id: legend.id,
+                      name: legend.code,
+                      note: "Only codes that aren't on the board yet can be deleted. Otherwise switch it off so it can't be picked again.",
+                    })
+            }
+            extra={
+              editable ? (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={index === 0 || reorder.isPending}
+                    onClick={() => move(index, -1, "legends")}
+                    aria-label={`Move ${legend.code} up`}
+                  >
+                    <ArrowUp className="h-3.5 w-3.5 text-slate-400" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    disabled={index === data.legends.length - 1 || reorder.isPending}
+                    onClick={() => move(index, 1, "legends")}
+                    aria-label={`Move ${legend.code} down`}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5 text-slate-400" />
+                  </Button>
+                </>
+              ) : null
             }
           />
         ))}
@@ -237,6 +307,8 @@ function SetupCard({
   onAdd,
   empty,
   children,
+  className,
+  grid,
 }: {
   title: string;
   description: string;
@@ -245,9 +317,12 @@ function SetupCard({
   onAdd: () => void;
   empty: string;
   children: React.ReactNode[];
+  className?: string;
+  /** Lay rows out in columns, for long lists on wide screens. */
+  grid?: boolean;
 }) {
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader className="flex-row items-start justify-between gap-2">
         <div>
           <CardTitle className="flex items-center gap-1.5">
@@ -265,7 +340,14 @@ function SetupCard({
         {children.length === 0 ? (
           <EmptyState compact title={`No ${title.toLowerCase()}`} description={empty} />
         ) : (
-          <div className="pf-scroll flex max-h-[440px] flex-col divide-y divide-slate-100 overflow-y-auto">{children}</div>
+          <div
+            className={cn(
+              "pf-scroll max-h-[440px] overflow-y-auto",
+              grid ? "grid gap-x-6 md:grid-cols-2 xl:grid-cols-3 [&>*]:border-b [&>*]:border-slate-100 [&>*]:py-2" : "flex flex-col divide-y divide-slate-100",
+            )}
+          >
+            {children}
+          </div>
         )}
       </CardContent>
     </Card>
@@ -276,6 +358,7 @@ function Row({
   name,
   meta,
   color,
+  badge,
   off,
   editable,
   onEdit,
@@ -285,15 +368,27 @@ function Row({
   name: string;
   meta: string;
   color?: string;
+  /** Shown as a coloured chip instead of the dot, e.g. a board code. */
+  badge?: string;
   off?: boolean;
   editable: boolean;
   onEdit: () => void;
-  onDelete: () => void;
+  /** Leave out for rows that can't be deleted. */
+  onDelete?: () => void;
   extra?: React.ReactNode;
 }) {
   return (
     <div className="group flex items-center gap-2 py-2 first:pt-0 last:pb-0">
-      <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-300" style={color ? { backgroundColor: color } : undefined} />
+      {badge ? (
+        <span
+          className="min-w-12 shrink-0 rounded px-1.5 py-0.5 text-center text-[10px] font-bold text-white"
+          style={{ backgroundColor: color ?? "#64748b" }}
+        >
+          {badge}
+        </span>
+      ) : (
+        <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-slate-300" style={color ? { backgroundColor: color } : undefined} />
+      )}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <span className="truncate text-[12px] font-medium text-slate-800">{name}</span>
@@ -311,9 +406,13 @@ function Row({
           <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label={`Edit ${name}`}>
             <Pencil className="h-3.5 w-3.5 text-slate-400" />
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={onDelete} aria-label={`Delete ${name}`}>
-            <Trash2 className="h-3.5 w-3.5 text-slate-400" />
-          </Button>
+          {onDelete ? (
+            <Button variant="ghost" size="icon-sm" onClick={onDelete} aria-label={`Delete ${name}`}>
+              <Trash2 className="h-3.5 w-3.5 text-slate-400" />
+            </Button>
+          ) : (
+            <span className="w-8" aria-hidden />
+          )}
         </>
       ) : null}
     </div>
@@ -324,20 +423,25 @@ function SetupForm({ editing, onCancel, onSaved }: { editing: Editing; onCancel:
   const branch = editing.kind === "branch" ? editing.row : undefined;
   const level = editing.kind === "level" ? editing.row : undefined;
   const visaType = editing.kind === "visa-type" ? editing.row : undefined;
+  const legend = editing.kind === "legend" ? editing.row : undefined;
+  const automatic = Boolean(legend?.systemKey);
 
   const [form, setForm] = React.useState({
     name: editing.row?.name ?? "",
-    code: branch?.code ?? "",
+    code: branch?.code ?? legend?.code ?? "",
+    category: (legend?.category ?? "other") as LegendCategory,
     country: branch?.country ?? visaType?.country ?? "",
     timezone: branch?.timezone ?? "Asia/Dubai",
-    color: branch?.color ?? level?.color ?? (editing.kind === "branch" ? "#0ea5e9" : "#64748b"),
+    color: branch?.color ?? level?.color ?? legend?.color ?? (editing.kind === "branch" ? "#0ea5e9" : "#64748b"),
     description: level?.description ?? "",
     validityDays: visaType?.validityDays ? String(visaType.validityDays) : "",
     maxStayDays: visaType?.maxStayDays ? String(visaType.maxStayDays) : "",
     entries: visaType?.entries ?? "multiple",
     alertDays: String(visaType?.alertDays ?? 30),
+    allowedDays: visaType?.allowedDays ? String(visaType.allowedDays) : "",
+    stayWarnDays: String(visaType?.stayWarnDays ?? 10),
     notes: visaType?.notes ?? "",
-    isActive: branch?.isActive ?? visaType?.isActive ?? true,
+    isActive: branch?.isActive ?? visaType?.isActive ?? legend?.isActive ?? true,
   });
   const [error, setError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
@@ -350,13 +454,22 @@ function SetupForm({ editing, onCancel, onSaved }: { editing: Editing; onCancel:
           ? { name: form.name, code: form.code, country: form.country || null, timezone: form.timezone, color: form.color, isActive: form.isActive }
           : editing.kind === "level"
             ? { name: form.name, color: form.color, description: form.description || null }
-            : {
+            : editing.kind === "legend"
+              ? {
+                  code: form.code.trim(),
+                  name: form.name,
+                  color: form.color,
+                  ...(automatic ? {} : { category: form.category, isActive: form.isActive }),
+                }
+              : {
                 name: form.name,
                 country: form.country || null,
                 validityDays: form.validityDays ? Number(form.validityDays) : null,
                 maxStayDays: form.maxStayDays ? Number(form.maxStayDays) : null,
                 entries: form.entries,
                 alertDays: Number(form.alertDays || 30),
+                allowedDays: form.allowedDays ? Number(form.allowedDays) : null,
+                stayWarnDays: Number(form.stayWarnDays || 0),
                 notes: form.notes || null,
                 isActive: form.isActive,
               };
@@ -365,7 +478,7 @@ function SetupForm({ editing, onCancel, onSaved }: { editing: Editing; onCancel:
         ? apiFetch(`${base}/${editing.row.id}`, { method: "PATCH", body })
         : apiFetch(base, { method: "POST", body });
     },
-    onSuccess: () => onSaved(form.name),
+    onSuccess: () => onSaved(editing.kind === "legend" ? form.code.toUpperCase() : form.name),
     onError: (caught) => {
       if (caught instanceof ApiError) {
         setError(caught.message);
@@ -383,27 +496,64 @@ function SetupForm({ editing, onCancel, onSaved }: { editing: Editing; onCancel:
         setFieldErrors({});
         if (form.name.trim().length < 2) return setFieldErrors({ name: "Enter a name of at least 2 characters." });
         if (editing.kind === "branch" && form.code.trim().length < 2) return setFieldErrors({ code: "Enter a short code, e.g. KSA." });
+        if (editing.kind === "legend" && !form.code.trim()) return setFieldErrors({ code: "Enter the code shown on the board, e.g. WH." });
         save.mutate();
       }}
     >
       <FormError message={error} />
       <FormGrid>
-        <Field label="Name" required error={fieldErrors.name}>
+        {editing.kind === "legend" ? (
+          <Field label="Code" required error={fieldErrors.code} hint="What the board shows, e.g. WH.">
+            <Input value={form.code} onChange={(event) => set("code", event.target.value.toUpperCase())} maxLength={16} autoFocus />
+          </Field>
+        ) : null}
+        <Field label={editing.kind === "legend" ? "Meaning" : "Name"} required error={fieldErrors.name}>
           <Input
             value={form.name}
             onChange={(event) => set("name", event.target.value)}
-            autoFocus
-            placeholder={editing.kind === "branch" ? "e.g. Saudi Arabia" : editing.kind === "level" ? "e.g. Supervisor" : "e.g. KSA work visit"}
+            autoFocus={editing.kind !== "legend"}
+            placeholder={
+              editing.kind === "branch"
+                ? "e.g. Saudi Arabia"
+                : editing.kind === "level"
+                  ? "e.g. Supervisor"
+                  : editing.kind === "legend"
+                    ? "e.g. Warehouse"
+                    : "e.g. KSA work visit"
+            }
           />
         </Field>
+        {editing.kind === "legend" ? (
+          <Field
+            label="Counts as"
+            className="sm:col-span-2"
+            hint={automatic ? "CrewFlow fills this code in itself, so what it counts as can't change." : "Which daily total on the board this code adds to."}
+          >
+            <Select value={form.category} disabled={automatic} onChange={(event) => set("category", event.target.value as LegendCategory)}>
+              {LEGEND_CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {LEGEND_CATEGORY_LABELS[category]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
         {editing.kind === "branch" ? (
           <Field label="Code" required error={fieldErrors.code} hint="Short label used in lists, e.g. KSA.">
             <Input value={form.code} onChange={(event) => set("code", event.target.value.toUpperCase())} maxLength={16} />
           </Field>
         ) : null}
-        {editing.kind !== "level" ? (
-          <Field label="Country" error={fieldErrors.country}>
-            <Input value={form.country} onChange={(event) => set("country", event.target.value)} placeholder="e.g. Saudi Arabia" />
+        {editing.kind === "branch" || editing.kind === "visa-type" ? (
+          <Field
+            label="Country"
+            error={fieldErrors.country}
+            hint={
+              editing.kind === "branch"
+                ? "Where this branch's crew live. Jobs in other countries count as travel."
+                : "Trips to this country use this visa."
+            }
+          >
+            <CountrySelect value={form.country} onChange={(value) => set("country", value)} />
           </Field>
         ) : null}
         {editing.kind === "branch" ? (
@@ -428,6 +578,23 @@ function SetupForm({ editing, onCancel, onSaved }: { editing: Editing; onCancel:
             <Field label="Warn before expiry (days)" required error={fieldErrors.alertDays}>
               <Input type="number" min={1} max={365} value={form.alertDays} onChange={(event) => set("alertDays", event.target.value)} />
             </Field>
+            <Field
+              label="Days allowed in the country"
+              error={fieldErrors.allowedDays}
+              hint="Optional. Total days across all trips, e.g. 90. CrewFlow counts KSA-1, KSA-2… and stops bookings past it. Leave empty for residence visas."
+            >
+              <Input type="number" min={1} max={3650} value={form.allowedDays} onChange={(event) => set("allowedDays", event.target.value)} />
+            </Field>
+            <Field label="Warn when this many days are left" error={fieldErrors.stayWarnDays} hint="Bookings and the Travel page warn from here on.">
+              <Input
+                type="number"
+                min={0}
+                max={365}
+                value={form.stayWarnDays}
+                disabled={!form.allowedDays}
+                onChange={(event) => set("stayWarnDays", event.target.value)}
+              />
+            </Field>
           </>
         ) : null}
       </FormGrid>
@@ -442,14 +609,16 @@ function SetupForm({ editing, onCancel, onSaved }: { editing: Editing; onCancel:
         </Field>
       ) : null}
       {editing.kind !== "visa-type" ? <ColorField value={form.color} onChange={(value) => set("color", value)} /> : null}
-      {editing.kind !== "level" ? (
+      {editing.kind !== "level" && !automatic ? (
         <label className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2">
           <span>
             <span className="block text-[12px] font-medium text-slate-800">In use</span>
             <span className="block text-[11px] text-slate-500">
               {editing.kind === "branch"
                 ? "Switched off, it can't be picked for new crew. Existing crew keep it."
-                : "Switched off, it can't be picked for new visas. Existing visas keep it."}
+                : editing.kind === "legend"
+                  ? "Switched off, it can't be picked on the board. Days that already have it keep it."
+                  : "Switched off, it can't be picked for new visas. Existing visas keep it."}
             </span>
           </span>
           <Switch checked={form.isActive} onCheckedChange={(value) => set("isActive", value)} aria-label="In use" />

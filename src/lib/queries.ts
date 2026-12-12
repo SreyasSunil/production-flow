@@ -6,6 +6,9 @@ import type {
   AssignmentRow,
   AuditLogPayload,
   AvailabilityRow,
+  BoardPayload,
+  TravelAlerts,
+  TripRow,
   CalendarPayload,
   EmployeeDetail,
   ExpiringDocumentRow,
@@ -77,6 +80,36 @@ export function useExpiringDocuments(days?: number) {
     queryFn: () =>
       apiFetch<{ days: number; items: ExpiringDocumentRow[] }>(`/api/documents/expiring${toQuery({ days })}`),
   });
+}
+
+export function useBoard(filters: Record<string, string | number | undefined>) {
+  return useQuery({
+    queryKey: ["board", filters],
+    queryFn: () => apiFetch<BoardPayload>(`/api/board?${toSearch(filters)}`),
+    placeholderData: (previous) => previous,
+  });
+}
+
+export function useTrips(filters: Record<string, string | undefined>) {
+  return useQuery({
+    queryKey: ["trips", filters],
+    queryFn: () => apiFetch<{ items: TripRow[] }>(`/api/trips?${toSearch(filters)}`),
+  });
+}
+
+export function useTravelAlerts() {
+  return useQuery({
+    queryKey: ["travel-alerts"],
+    queryFn: () => apiFetch<TravelAlerts>("/api/trips/alerts"),
+  });
+}
+
+function toSearch(filters: Record<string, string | number | undefined>) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== "") params.set(key, String(value));
+  }
+  return params.toString();
 }
 
 export function useExpiringVisas() {

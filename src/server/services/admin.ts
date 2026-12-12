@@ -17,7 +17,7 @@ import {
   userDepartments,
   users,
 } from "@/server/db/schema";
-import { assertBranchesExist, listBranches, listLevels, listVisaTypes } from "@/server/services/crew-setup";
+import { assertBranchesExist, listBranches, listLegends, listLevels, listVisaTypes } from "@/server/services/crew-setup";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { hashPassword } from "@/lib/password";
 import { writeAudit } from "@/server/events";
@@ -94,6 +94,7 @@ export async function getAdminData(db: AppDatabase): Promise<AdminData> {
     branchRows,
     levelRows,
     visaTypeRows,
+    legendRows,
   ] = await Promise.all([
     db
       .select({
@@ -184,6 +185,7 @@ export async function getAdminData(db: AppDatabase): Promise<AdminData> {
     listBranches(db),
     listLevels(db),
     listVisaTypes(db),
+    listLegends(db),
   ]);
 
   const scopeLists = (rows: Array<{ userId: string; id: string }>) => {
@@ -255,6 +257,7 @@ export async function getAdminData(db: AppDatabase): Promise<AdminData> {
     branches: branchRows,
     levels: levelRows,
     visaTypes: visaTypeRows,
+    legends: legendRows,
     skills: skillRows.map((row) => ({
       id: row.id,
       name: row.name,

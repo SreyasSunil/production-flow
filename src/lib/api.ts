@@ -130,6 +130,23 @@ export async function parseBody<T>(req: NextRequest, schema: ZodType<T>): Promis
   return schema.parse(payload);
 }
 
+/**
+ * For PATCH routes built on `schema.partial()`. Zod 4 still applies `.default()` to fields left out
+ * of a partial object, which would quietly reset them (status back to active, alert days to 30…).
+ * This keeps only the top-level fields the caller actually sent.
+ */
+export async function parsePatch<T extends object>(req: NextRequest, schema: ZodType<T>): Promise<Partial<T>> {
+  let payload: unknown;
+  try {
+    payload = await req.json();
+  } catch {
+    throw new ValidationError("Request body must be valid JSON.");
+  }
+  const parsed = schema.parse(payload) as Record<string, unknown>;
+  const sent = payload && typeof payload === "object" ? new Set(Object.keys(payload)) : new Set<string>();
+  return Object.fromEntries(Object.entries(parsed).filter(([key]) => sent.has(key))) as Partial<T>;
+}
+
 export function parseSearchParams<T>(req: NextRequest, schema: ZodType<T>): T {
   const params: Record<string, string> = {};
   req.nextUrl.searchParams.forEach((value, key) => {

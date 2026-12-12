@@ -5,6 +5,7 @@ import { createStandaloneDb } from "../src/server/db/client";
 import * as s from "../src/server/db/schema";
 import { hashPassword } from "../src/lib/password";
 import { DEFAULT_ROLES, ROLE_KEYS } from "../src/lib/permissions";
+import { DEFAULT_LEGENDS } from "../src/lib/constants";
 import { syncRoles } from "../src/server/roles-sync";
 import { assertSeedAllowed } from "./env-guard";
 
@@ -90,6 +91,12 @@ async function main() {
   await db.insert(s.crewLevels).values(levelSeed).onConflictDoNothing();
   const levelRows = await db.select({ id: s.crewLevels.id, name: s.crewLevels.name }).from(s.crewLevels);
   const levelId = (name: string) => levelRows.find((level) => level.name === name)?.id ?? null;
+
+  // Board codes (WH, OFF, SICK…). Reset truncates the set migration 0005 adds.
+  await db
+    .insert(s.crewLegends)
+    .values(DEFAULT_LEGENDS.map((legend) => ({ ...legend, systemKey: legend.systemKey ?? null })))
+    .onConflictDoNothing();
 
   /* ------------------------- Designations -------------------------- */
 

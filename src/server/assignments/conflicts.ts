@@ -8,6 +8,7 @@ import {
 } from "@/server/db/schema";
 import type { Conflict } from "@/lib/types";
 import { formatRange } from "@/lib/dates";
+import { visaConflictsForBooking } from "@/server/services/travel";
 
 export type ConflictCheckInput = {
   employeeId: string;
@@ -167,6 +168,11 @@ export async function detectConflicts(
       endDate: String(project.endDate).slice(0, 10),
     });
   }
+
+  // Jobs abroad count days against the person's visa; going past the allowance blocks the booking.
+  conflicts.push(
+    ...(await visaConflictsForBooking(db, { employeeId, projectId, startDate, endDate, excludeAssignmentId })),
+  );
 
   const severityRank = { error: 0, warning: 1, info: 2 };
   return conflicts.sort((a, b) => severityRank[a.severity] - severityRank[b.severity]);

@@ -20,6 +20,8 @@ import {
   type ProjectType,
 } from "@/lib/constants";
 import type { ProjectDetail } from "@/lib/types";
+import { CountrySelect } from "@/components/forms/country-select";
+import { countryName } from "@/lib/countries";
 import { todayDateOnly, addDaysOnly } from "@/lib/dates";
 
 type StaffingRow = { designationId: string; requiredCount: number };
@@ -65,6 +67,8 @@ export function ProjectForm({
     loadOutDate: project?.loadOutDate ?? "",
     timezone: project?.timezone ?? "Asia/Dubai",
     color: project?.color ?? "#4f46e5",
+    boardCode: project?.boardCode ?? "",
+    country: project?.country ?? "",
   });
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
@@ -77,6 +81,8 @@ export function ProjectForm({
         ...form,
         clientId: form.clientId || null,
         venueId: form.venueId || null,
+        boardCode: form.boardCode.trim() || null,
+        country: form.country || null,
         loadInDate: form.loadInDate || null,
         setupDate: form.setupDate || null,
         rehearsalDate: form.rehearsalDate || null,
@@ -151,7 +157,15 @@ export function ProjectForm({
           </Select>
         </Field>
         <Field label="Venue">
-          <Select value={form.venueId} onChange={(event) => set("venueId", event.target.value)}>
+          <Select
+            value={form.venueId}
+            onChange={(event) => {
+              set("venueId", event.target.value);
+              // Picking a venue fills in the country, unless one was already chosen.
+              const venue = lookups?.venues.find((item) => item.id === event.target.value);
+              if (venue?.country && !form.country) set("country", countryName(venue.country) ?? "");
+            }}
+          >
             <option value="">No venue</option>
             {lookups?.venues.map((venue) => (
               <option key={venue.id} value={venue.id}>
@@ -160,6 +174,20 @@ export function ProjectForm({
               </option>
             ))}
           </Select>
+        </Field>
+        <Field
+          label="Country"
+          error={fieldErrors.country}
+          hint="Crew from a branch in another country get a trip and their visa days are counted."
+        >
+          <CountrySelect value={form.country} onChange={(value) => set("country", value)} placeholder="Same as the venue / not set" />
+        </Field>
+        <Field
+          label="Board code"
+          error={fieldErrors.boardCode}
+          hint={`Short name on the status board, e.g. GITEX. Empty uses ${form.projectCode || "the project code"}.`}
+        >
+          <Input value={form.boardCode} maxLength={16} onChange={(event) => set("boardCode", event.target.value.toUpperCase())} placeholder="GITEX" />
         </Field>
         <Field label="Project type">
           <Select value={form.projectType} onChange={(event) => set("projectType", event.target.value as ProjectType)}>

@@ -61,6 +61,16 @@ const DAILY = [
     icon: Clock3,
   },
   {
+    title: "Fill in the status board",
+    body: "Jobs, leave and trips fill in by themselves. Click a day to mark WH, OFF or SICK; shift-click to cover a range.",
+    icon: Clock3,
+  },
+  {
+    title: "Watch visa days",
+    body: "Trips abroad count days on the visa (KSA-1, KSA-2…). CrewFlow warns as they run low and stops bookings past the limit.",
+    icon: ShieldCheck,
+  },
+  {
     title: "Review the record",
     body: "History shows who changed what, when and why. Entries cannot be quietly edited or deleted.",
     icon: History,

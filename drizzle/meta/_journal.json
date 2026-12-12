@@ -36,6 +36,13 @@
       "when": 1797004081636,
       "tag": "0004_drop_document_numbers",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797056915649,
+      "tag": "0005_board_legends_and_trips",
+      "breakpoints": true
     }
   ]
 }

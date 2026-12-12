@@ -2,6 +2,8 @@ import type { LucideIcon } from "lucide-react";
 import {
   CalendarRange,
   FolderKanban,
+  LayoutGrid,
+  Plane,
   Users,
   History,
   Settings,
@@ -51,6 +53,13 @@ export const NAV_SECTIONS: NavSection[] = [
         description: "See who is on which project, day by day.",
       },
       {
+        href: "/board",
+        label: "Status board",
+        icon: LayoutGrid,
+        permission: "employees.view",
+        description: "Everyone's code for every day — jobs, WH, OFF, travel and visa days.",
+      },
+      {
         href: "/projects",
         label: "Projects",
         icon: FolderKanban,
@@ -63,6 +72,13 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: Users,
         permission: "employees.view",
         description: "Everyone you schedule, from managers to technicians.",
+      },
+      {
+        href: "/travel",
+        label: "Travel",
+        icon: Plane,
+        permission: "employees.view",
+        description: "Trips abroad, arrivals, departures and visa days left.",
       },
     ],
   },
