@@ -33,7 +33,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Avatar, Progress, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/controls";
+import { Progress, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/controls";
 import { EmptyState, KeyValue, PageHeader, StatCard } from "@/components/ui/layout-bits";
 import { EmployeeStatusBadge, RoleChip } from "@/components/status";
 import { AssignmentTable } from "@/components/assignments/assignment-table";
@@ -45,6 +45,7 @@ import { ConfirmDialog } from "@/components/dialogs/confirm-dialog";
 import { DocumentsPanel, documentName } from "@/components/team/documents-panel";
 import { VisasPanel } from "@/components/team/visas-panel";
 import { AssetsPanel } from "@/components/team/assets-panel";
+import { CrewPhoto } from "@/components/team/crew-photo";
 import { useEmployee } from "@/lib/queries";
 import { apiFetch, ApiError, queryKeys } from "@/lib/client";
 import { useSession } from "@/components/shell/session";
@@ -139,7 +140,13 @@ export default function TeamDetailPage() {
         }
         title={
           <span className="flex items-center gap-3">
-            <Avatar name={employee.name} color={employee.avatarColor} size="lg" />
+            <CrewPhoto
+              employeeId={employee.id}
+              name={employee.name}
+              color={employee.avatarColor}
+              photoUrl={employee.photoUrl}
+              canEdit={can(user, "employees.update")}
+            />
             {employee.name}
           </span>
         }

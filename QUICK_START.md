@@ -76,6 +76,8 @@ The form checks leave and existing bookings before it saves. If there is a clash
 | See everyone's day | **Status board** — one code per person per day |
 | Mark WH, OFF, SICK… | **Status board** → click a day (shift-click for a range), pick the code |
 | Plan travel | **Travel** — trips abroad, arrivals, departures and visa days left |
+| Add a crew photo | Open the person from **Crew**, hover their picture and click it |
+| Work faster | Press **?** for keyboard shortcuts, e.g. **g** then **b** opens the Status board |
 
 ## Status board, travel and visa days
 
@@ -84,11 +86,13 @@ The **Status board** replaces the attendance sheet. Each cell is one person on o
 - **Jobs** fill in by themselves with the project's board code (set it on the project, e.g. GITEX).
 - **Approved leave** shows as LEAVE, and **trips** show TRAVEL, ARRIVING and RETURN.
 - Click a day to type a code such as **WH** or **OFF**. Shift-click another day to cover a range or several people. A typed code wins; **Clear typed code** brings CrewFlow's own value back.
-- Switch between **People as rows** and **People as columns** (like the old sheet) at the top right.
+- Switch between **People as rows** and **People as columns** at the top right (or press **l**). People as columns looks like the old sheet: a photo on top of each narrow column and one short row per day.
+- From the keyboard: arrow keys move the picked day (hold **Shift** to stretch it), **1–9** set the numbered code, **Del** clears a typed code and **Esc** cancels. **,** and **.** change month.
+- **Full screen** (button at the top right, or press **z**) fills the screen with the board and hides the menu, so many more people and days fit. Press **Esc** or **z** again to leave.
 
 **Trips** appear on the **Travel** page when someone is booked on a job in another country. Change the travel days there, or add a trip by hand.
 
-**Visa days:** if a visa type has "Days allowed in the country" (for example 90), every day of every trip on that visa counts, including the days they arrive and leave. The board shows the count under the code: KSA-1, KSA-2… and it carries on next trip (KSA-5, KSA-6…). CrewFlow warns when the days are running low and **stops** a booking or trip that would go past the limit, a second entry on a single-entry visa, or a trip when there is no valid visa. A manager can approve an exception with a reason.
+**Visa days:** if a visa type has "Days allowed in the country" (for example 90), every day of every trip on that visa counts, including the days they arrive and leave. The board shows the count under the code: KSA-1, KSA-2… and it carries on next trip (KSA-5, KSA-6…). CrewFlow warns when the days are running low and **stops** a booking or trip that would go past the limit, a second entry on a single-entry visa, or travel outside the visa's dates. A manager can approve an exception with a reason. If no visa is on file for the country, CrewFlow only warns (KSA-? in red), in case it just hasn't been entered yet.
 
 ## Who signs in
 
