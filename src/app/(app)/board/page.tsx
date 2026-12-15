@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Columns3, LayoutGrid, Rows3, Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Columns3, LayoutGrid, Maximize2, Minimize2, Rows3, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
@@ -17,13 +17,15 @@ import { apiFetch, ApiError } from "@/lib/client";
 import { addMonthsOnly, formatDate, isWeekendDay, monthBounds, monthLabel, todayDateOnly } from "@/lib/dates";
 import { CREW_TYPE_LABELS, CREW_TYPES, LEGEND_CATEGORY_LABELS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import type { BoardCell, BoardPayload, LegendCategory } from "@/lib/types";
+import { isDialogOpen, isSequencePending, isTypingTarget } from "@/lib/shortcuts";
+import type { BoardCell, BoardPayload, CrewType, LegendCategory } from "@/lib/types";
 
 type Layout = "rows" | "columns";
 type Selection = { anchor: { person: number; day: number }; end: { person: number; day: number } } | null;
 
 const LAYOUT_KEY = "crewflow.board.layout";
-const PAGE_SIZE = 50;
+// Enough for a department at a time in the narrow sheet layout; the daily totals always count everyone.
+const PAGE_SIZE = 100;
 const TOTAL_ROWS: Array<LegendCategory | "available"> = ["work", "warehouse", "travel", "off", "leave", "sick", "other", "available"];
 const TOTAL_LABELS: Record<string, string> = { ...LEGEND_CATEGORY_LABELS, available: "Nothing planned" };
 /** Short names and colours for the compact day totals (full names are in the tooltip). Mid tones, so they read on light and dark. */
@@ -95,6 +97,35 @@ export default function BoardPage() {
   const [page, setPage] = React.useState(1);
   const [selection, setSelection] = React.useState<Selection>(null);
   const [note, setNote] = React.useState("");
+  const searchRef = React.useRef<HTMLInputElement>(null);
+  // Full screen fills the window with the board and hides the menu and top bar. The browser's own full screen (no tabs or
+  // address bar) is asked for on the whole page, not just the board, so dialogs and toasts (which open outside it) still show.
+  const [full, setFull] = React.useState(false);
+  const enterFull = () => {
+    setFull(true);
+    document.documentElement.requestFullscreen?.().catch(() => undefined);
+  };
+  const exitFull = () => {
+    setFull(false);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+  };
+  // Leaving the browser's full screen (Esc or F11) also leaves the board's.
+  React.useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) setFull(false);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+  React.useEffect(() => {
+    if (!full) return;
+    // Stop the page behind from scrolling while the board covers it.
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [full]);
 
   // Remember the chosen layout on this browser.
   React.useEffect(() => {
@@ -128,13 +159,6 @@ export default function BoardPage() {
 
   // Clear a selection when the data underneath changes shape.
   React.useEffect(() => setSelection(null), [month, debounced, departmentId, branchId, levelId, crewType, page]);
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSelection(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   const resetPage = <T,>(setter: (value: T) => void) => (value: T) => {
     setter(value);
@@ -187,22 +211,117 @@ export default function BoardPage() {
     (items ?? []).filter((item) => !allowed || allowed.includes(item.id));
   const selectedCount = bounds ? (bounds.p1 - bounds.p0 + 1) * (bounds.d1 - bounds.d0 + 1) : 0;
 
+  // The latest values for the keyboard handler, which is attached once.
+  const keys = React.useRef({ data, selection, layout, canEdit, activeLegends, save, full });
+  keys.current = { data, selection, layout, canEdit, activeLegends, save, full };
+
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        // First Esc drops the selection, the next one leaves full screen.
+        if (keys.current.selection) setSelection(null);
+        else if (keys.current.full && !isDialogOpen()) exitFull();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (isTypingTarget(event.target) || isDialogOpen() || isSequencePending()) return;
+      const { data: board, selection: current, layout: shape, canEdit: editable, activeLegends: codes, save: saver } = keys.current;
+
+      if (event.key === ",") return setMonth((value) => addMonthsOnly(value, -1));
+      if (event.key === ".") return setMonth((value) => addMonthsOnly(value, 1));
+      if (event.key === "t") return setMonth(monthBounds(todayDateOnly()).start);
+      if (event.key === "l") return changeLayout(shape === "rows" ? "columns" : "rows");
+      if (event.key === "z") return keys.current.full ? exitFull() : enterFull();
+      if (event.key === "f") {
+        event.preventDefault();
+        searchRef.current?.focus();
+        return;
+      }
+      if (!board || !editable || !board.people.length) return;
+
+      // Arrows follow the screen: in the sheet layout people run across and days run down.
+      const step: Record<string, [number, number]> =
+        shape === "rows"
+          ? { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }
+          : { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+      const move = step[event.key];
+      if (move) {
+        event.preventDefault();
+        const clamp = (value: number, max: number) => Math.max(0, Math.min(max, value));
+        let target: { person: number; day: number };
+        if (!current) {
+          const todayIndex = board.days.indexOf(todayDateOnly());
+          target = { person: 0, day: todayIndex >= 0 ? todayIndex : 0 };
+          setSelection({ anchor: target, end: target });
+        } else {
+          target = {
+            person: clamp(current.end.person + move[0], board.people.length - 1),
+            day: clamp(current.end.day + move[1], board.days.length - 1),
+          };
+          setSelection(event.shiftKey ? { anchor: current.anchor, end: target } : { anchor: target, end: target });
+        }
+        requestAnimationFrame(() => {
+          document.querySelector(`[data-cell="${target.person}-${target.day}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        });
+        return;
+      }
+      if (!current || saver.isPending) return;
+      if (/^[1-9]$/.test(event.key)) {
+        const legend = codes[Number(event.key) - 1];
+        if (legend) {
+          event.preventDefault();
+          saver.mutate(legend.id);
+        }
+        return;
+      }
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        saver.mutate(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // changeLayout, enterFull and exitFull only touch state setters, storage and the document, so attaching once is safe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
-    <div className="flex flex-col gap-4">
+    <div
+      className={cn(
+        "flex flex-col",
+        // Scrolls only as a fallback on short screens, where the board keeps a usable minimum height.
+        full ? "fixed inset-0 z-50 gap-3 overflow-y-auto bg-[var(--color-canvas)] p-3 sm:p-4" : "gap-4",
+      )}
+    >
       <PageHeader
         eyebrow="Schedule"
         title="Status board"
-        description="Everyone's code for every day. Jobs, leave and travel fill in by themselves; type WH, OFF and the rest by hand."
+        // The description is dropped in full screen to leave the room to the board.
+        description={
+          full ? undefined : "Everyone's code for every day. Jobs, leave and travel fill in by themselves; type WH, OFF and the rest by hand."
+        }
         actions={
-          <SegmentedControl
-            className="shrink-0 whitespace-nowrap"
-            value={layout}
-            onChange={changeLayout}
-            options={[
-              { value: "rows", label: "People as rows", icon: <Rows3 /> },
-              { value: "columns", label: "People as columns", icon: <Columns3 /> },
-            ]}
-          />
+          <div className="flex shrink-0 items-center gap-2">
+            <SegmentedControl
+              className="shrink-0 whitespace-nowrap"
+              value={layout}
+              onChange={changeLayout}
+              options={[
+                { value: "rows", label: "People as rows", icon: <Rows3 /> },
+                { value: "columns", label: "People as columns", icon: <Columns3 /> },
+              ]}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={full ? exitFull : enterFull}
+              title={full ? "Leave full screen (Esc or z)" : "Fill the screen with the board (z)"}
+              aria-pressed={full}
+            >
+              {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              <span className="hidden sm:inline">{full ? "Exit full screen" : "Full screen"}</span>
+            </Button>
+          </div>
         }
       />
 
@@ -227,7 +346,8 @@ export default function BoardPage() {
             <Input
               value={search}
               onChange={(event) => resetPage(setSearch)(event.target.value)}
-              placeholder="Search crew…"
+              ref={searchRef}
+              placeholder="Search crew…  (f)"
               aria-label="Search crew by name, code or job title"
               className="pl-9"
             />
@@ -267,7 +387,8 @@ export default function BoardPage() {
             </Select>
           </div>
         </div>
-        <LegendBar legends={activeLegends} />
+        {/* On small screens the key would push the board out of view, so full screen leaves it out there. */}
+        <LegendBar legends={activeLegends} className={full ? "hidden lg:flex" : undefined} />
       </Card>
 
       {isLoading ? (
@@ -293,16 +414,17 @@ export default function BoardPage() {
         />
       ) : (
         <>
-          {canEdit ? (
+          {canEdit && !full ? (
             <p className="-mb-2 text-xs text-slate-500">
-              Click a day to change it. Shift-click another day to pick a range{layout === "rows" ? " or several people" : ""}. Esc cancels.
+              Click a day to change it. Shift-click another day to pick a range or several people. Arrow keys move, 1–9 set a code, Del
+              clears it, Esc cancels. Press ? for all shortcuts.
             </p>
           ) : null}
-          <div className={cn("transition-opacity", isFetching && "opacity-70")}>
+          <div className={cn("transition-opacity", isFetching && "opacity-70", full && "min-h-[55dvh] flex-1")}>
             {layout === "rows" ? (
-              <RowsBoard data={data} bounds={bounds} canEdit={canEdit} onPick={pick} />
+              <RowsBoard data={data} bounds={bounds} canEdit={canEdit} onPick={pick} fill={full} />
             ) : (
-              <ColumnsBoard data={data} bounds={bounds} canEdit={canEdit} onPick={pick} />
+              <ColumnsBoard data={data} bounds={bounds} canEdit={canEdit} onPick={pick} fill={full} />
             )}
           </div>
           {data.totalPages > 1 ? (
@@ -345,20 +467,25 @@ export default function BoardPage() {
             </Button>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {activeLegends.map((legend) => (
+            {activeLegends.map((legend, index) => (
               <button
                 key={legend.id}
                 type="button"
                 disabled={save.isPending}
                 onClick={() => save.mutate(legend.id)}
-                title={legend.name}
-                className="rounded-md px-2.5 py-1 text-xs font-semibold shadow-sm ring-1 ring-black/5 transition hover:scale-105 disabled:opacity-50"
+                title={index < 9 ? `${legend.name} (key ${index + 1})` : legend.name}
+                className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold shadow-sm ring-1 ring-black/5 transition hover:scale-105 disabled:opacity-50"
                 style={{ background: legend.color, color: textOn(legend.color) }}
               >
+                {index < 9 ? (
+                  <span className="rounded bg-black/20 px-1 font-mono text-[9px] leading-tight" aria-hidden>
+                    {index + 1}
+                  </span>
+                ) : null}
                 {legend.code}
               </button>
             ))}
-            <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate(null)}>
+            <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate(null)} title="Clear typed code (Del)">
               {save.isPending ? "Saving…" : "Clear typed code"}
             </Button>
           </div>
@@ -380,10 +507,10 @@ export default function BoardPage() {
   );
 }
 
-function LegendBar({ legends }: { legends: Array<{ id: string; code: string; name: string; color: string }> }) {
+function LegendBar({ legends, className }: { legends: Array<{ id: string; code: string; name: string; color: string }>; className?: string }) {
   if (!legends.length) return null;
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+    <div className={cn("mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3 text-[11px] text-slate-500", className)}>
       {legends.map((legend) => (
         <span key={legend.id} className="inline-flex items-center gap-1">
           <span
@@ -432,10 +559,13 @@ function DayTotals({
   totals,
   date,
   stacked,
+  nowrap,
 }: {
   totals: Record<LegendCategory | "available", number> | undefined;
   date: string;
   stacked?: boolean;
+  /** One line, for the short rows of the sheet layout. */
+  nowrap?: boolean;
 }) {
   if (!totals) return null;
   const shown = TOTAL_ROWS.filter((category) => totals[category] > 0);
@@ -444,7 +574,10 @@ function DayTotals({
     ...TOTAL_ROWS.map((category) => `${TOTAL_LABELS[category]}: ${totals[category]}`),
   ].join("\n");
   return (
-    <div title={title} className={cn("flex gap-1 text-[10px] leading-none tabular-nums", stacked ? "flex-col items-center" : "flex-wrap")}>
+    <div
+      title={title}
+      className={cn("flex leading-none tabular-nums", stacked ? "flex-col items-center gap-1 text-[10px]" : nowrap ? "flex-nowrap gap-0.5 text-[9px]" : "flex-wrap gap-1 text-[10px]")}
+    >
       {shown.map((category) => (
         <span key={category} className="inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1 py-0.5" style={{ color: TOTAL_SHORT[category].color, background: `${TOTAL_SHORT[category].color}1f` }}>
           <span className="font-bold">{totals[category]}</span>
@@ -460,10 +593,14 @@ type GridProps = {
   bounds: { p0: number; p1: number; d0: number; d1: number } | null;
   canEdit: boolean;
   onPick: (person: number, day: number, extend: boolean) => void;
+  /** Full screen: the grid takes all the height that is left instead of a share of the window. */
+  fill?: boolean;
 };
 
 function Cell({
   cell,
+  cellId,
+  dense,
   title,
   selected,
   weekend,
@@ -472,6 +609,10 @@ function Cell({
   onPick,
 }: {
   cell: BoardCell | undefined;
+  /** "person-day" position, so the keyboard can scroll the picked cell into view. */
+  cellId: string;
+  /** Sheet layout: narrow, short, square cells. */
+  dense?: boolean;
   title: string;
   selected: boolean;
   weekend: boolean;
@@ -487,30 +628,35 @@ function Cell({
   return (
     <td
       className={cn(
-        "h-10 min-w-[52px] border-b border-r border-slate-100 p-0.5 text-center align-middle",
-        weekend && "bg-slate-50/80",
+        "border-b border-r text-center align-middle",
+        dense ? "h-[22px] w-16 min-w-16 max-w-16 border-slate-200 p-0" : "h-10 min-w-[52px] border-slate-100 p-0.5",
+        weekend && (dense ? "bg-slate-100/70" : "bg-slate-50/80"),
         today && "bg-indigo-50/60",
       )}
     >
       <button
         type="button"
+        data-cell={cellId}
         title={title}
         aria-label={title.replace(/\n/g, ", ")}
         aria-pressed={selected}
         disabled={!canEdit}
         onClick={(event) => onPick(event.shiftKey)}
         className={cn(
-          "relative flex h-full w-full flex-col items-center justify-center rounded-md leading-none transition",
-          canEdit && "cursor-pointer hover:ring-2 hover:ring-indigo-300",
+          "relative flex h-full w-full flex-col items-center justify-center leading-none transition focus-visible:outline-none",
+          dense ? "rounded-none" : "rounded-md",
+          canEdit && (dense ? "cursor-pointer hover:ring-2 hover:ring-inset hover:ring-indigo-300" : "cursor-pointer hover:ring-2 hover:ring-indigo-300"),
           !canEdit && "cursor-default",
-          selected && "ring-2 ring-indigo-600 ring-offset-1",
+          selected && (dense ? "z-[1] ring-2 ring-inset ring-indigo-600" : "ring-2 ring-indigo-600 ring-offset-1"),
         )}
         style={filled && fill ? { background: fill, color: textOn(fill) } : undefined}
       >
-        {filled ? <span className="max-w-[60px] truncate px-0.5 text-[10px] font-bold">{label}</span> : null}
+        {filled ? (
+          <span className={cn("truncate px-0.5 font-bold", dense ? "max-w-16 text-[9px] uppercase" : "max-w-[60px] text-[10px]")}>{label}</span>
+        ) : null}
         {cell?.counter && !counterOnly ? (
           <span
-            className="mt-0.5 rounded px-0.5 text-[9px] font-bold leading-tight"
+            className={cn("rounded px-0.5 font-bold leading-tight", dense ? "mt-px text-[8px] leading-[9px]" : "mt-0.5 text-[9px]")}
             style={{ background: "rgba(255,255,255,0.92)", color: COUNTER_TEXT[cell.counterState ?? "ok"] }}
           >
             {cell.counter}
@@ -527,7 +673,7 @@ function Cell({
 function PersonLabel({ person }: { person: BoardPayload["people"][number] }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <Avatar name={person.name} color={person.color} size="sm" />
+      <Avatar name={person.name} color={person.color} src={person.photoUrl} size="sm" />
       <div className="min-w-0">
         <div className="truncate text-xs font-semibold text-slate-800">{person.name}</div>
         <div className="truncate text-[10px] text-slate-500">
@@ -548,10 +694,10 @@ function DayHeader({ date }: { date: string }) {
   );
 }
 
-function RowsBoard({ data, bounds, canEdit, onPick }: GridProps) {
+function RowsBoard({ data, bounds, canEdit, onPick, fill }: GridProps) {
   const today = todayDateOnly();
   return (
-    <div className="pf-scroll max-h-[70vh] overflow-auto rounded-xl border border-slate-200 bg-white">
+    <div className={cn("pf-scroll overflow-auto rounded-xl border border-slate-200 bg-white", fill ? "h-full" : "max-h-[70vh]")}>
       <table className="border-separate border-spacing-0 text-sm">
         <thead className="sticky top-0 z-20 bg-white">
           <tr>
@@ -583,6 +729,7 @@ function RowsBoard({ data, bounds, canEdit, onPick }: GridProps) {
                 return (
                   <Cell
                     key={date}
+                    cellId={`${personIndex}-${dayIndex}`}
                     cell={cell}
                     title={cellTitle(cell, person.name, date)}
                     selected={Boolean(bounds && personIndex >= bounds.p0 && personIndex <= bounds.p1 && dayIndex >= bounds.d0 && dayIndex <= bounds.d1)}
@@ -618,25 +765,104 @@ function RowsBoard({ data, bounds, canEdit, onPick }: GridProps) {
   );
 }
 
-/** Like the Google Sheet: one row per day, one column per person. */
-function ColumnsBoard({ data, bounds, canEdit, onPick }: GridProps) {
-  const today = todayDateOnly();
+/** Short tag under each name, like the sheet's LOCAL / MISSION / FL row. */
+const CREW_TYPE_TAG: Record<CrewType, { label: string; color: string }> = {
+  staff: { label: "Staff", color: "#475569" },
+  freelancer: { label: "Freelance", color: "#b45309" },
+  mission_visa: { label: "Mission", color: "#0f766e" },
+  other: { label: "Other", color: "#7c3aed" },
+};
+
+/** A column header like the sheet: photo, job title band, name and crew type. */
+function SheetPersonHeader({ person }: { person: BoardPayload["people"][number] }) {
+  const tag = CREW_TYPE_TAG[person.crewType];
   return (
-    <div className="pf-scroll max-h-[70vh] overflow-auto rounded-xl border border-slate-200 bg-white">
+    <div className="flex w-16 flex-col" title={`${person.name}\n${person.designationName} · ${person.departmentName}${person.branchName ? ` · ${person.branchName}` : ""}`}>
+      <div className="relative h-16 w-16 overflow-hidden" style={{ background: person.color }}>
+        {person.photoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- small signed-in image; next/image adds nothing here
+          <img src={person.photoUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center text-base font-bold text-white/90">
+            {person.name
+              .split(" ")
+              .map((part) => part[0])
+              .slice(0, 2)
+              .join("")
+              .toUpperCase()}
+          </span>
+        )}
+      </div>
+      <div
+        className="truncate px-0.5 py-[2px] text-center text-[8px] font-bold uppercase leading-tight"
+        style={{ background: person.designationColor, color: textOn(person.designationColor) }}
+      >
+        {person.designationName}
+      </div>
+      <div className="line-clamp-2 flex h-[22px] items-center justify-center px-0.5 text-center text-[9px] font-semibold uppercase leading-[10px] text-slate-800">
+        {person.name}
+      </div>
+      <div className="pb-0.5 text-center text-[8px] font-bold uppercase tracking-wide" style={{ color: tag.color }}>
+        {tag.label}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Like the Google Sheet: one row per day, one narrow column per person with their photo on top, so
+ * a whole team fits on screen. Totals stay pinned on the right.
+ */
+const TOTALS_KEY = "crewflow.board.totals";
+
+function ColumnsBoard({ data, bounds, canEdit, onPick, fill }: GridProps) {
+  const today = todayDateOnly();
+  // The totals column can fold to a thin strip to make room for about three more people.
+  const [showTotals, setShowTotals] = React.useState(true);
+  React.useEffect(() => {
+    if (window.localStorage.getItem(TOTALS_KEY) === "hidden") setShowTotals(false);
+  }, []);
+  const toggleTotals = () => {
+    setShowTotals((value) => {
+      window.localStorage.setItem(TOTALS_KEY, value ? "hidden" : "shown");
+      return !value;
+    });
+  };
+  return (
+    <div className={cn("pf-scroll overflow-auto rounded-xl border border-slate-200 bg-white", fill ? "h-full" : "max-h-[78vh]")}>
       <table className="border-separate border-spacing-0 text-sm">
         <thead className="sticky top-0 z-20 bg-white">
           <tr>
-            <th className="sticky left-0 z-30 min-w-24 border-b border-r border-slate-200 bg-white px-2 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Day
+            <th className="sticky left-0 z-30 w-16 min-w-16 border-b border-r border-slate-200 bg-white px-1.5 align-bottom text-left text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              <div className="pb-1">
+                {data.total} crew
+                <div className="font-normal normal-case tracking-normal text-slate-400">Day</div>
+              </div>
             </th>
             {data.people.map((person) => (
-              <th key={person.id} className="min-w-28 max-w-36 border-b border-r border-slate-200 px-2 py-1.5 text-left font-normal">
-                <PersonLabel person={person} />
+              <th key={person.id} className="w-16 min-w-16 max-w-16 border-b border-r border-slate-200 bg-white p-0 align-top font-normal">
+                <SheetPersonHeader person={person} />
               </th>
             ))}
             {/* Pinned to the right edge, so the totals stay in view however many people there are. */}
-            <th className="sticky right-0 z-30 min-w-40 border-b border-l-2 border-slate-200 border-l-slate-300 bg-slate-50 px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Day totals
+            <th
+              className={cn(
+                "sticky right-0 z-30 border-b border-l-2 border-slate-200 border-l-slate-300 bg-slate-50 align-bottom text-left text-[10px] font-semibold uppercase tracking-wide text-slate-500",
+                showTotals ? "px-2" : "w-7 px-0",
+              )}
+            >
+              <button
+                type="button"
+                onClick={toggleTotals}
+                aria-expanded={showTotals}
+                title={showTotals ? "Fold the day totals to make room for more people" : "Show the day totals"}
+                className={cn(
+                  "mb-1 rounded text-[10px] font-semibold uppercase tracking-wide text-slate-500 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
+                  !showTotals && "mx-auto block [writing-mode:vertical-rl]",
+                )}
+              >
+                {showTotals ? "Day totals ›" : "‹ Totals"}
+              </button>
             </th>
           </tr>
         </thead>
@@ -646,9 +872,9 @@ function ColumnsBoard({ data, bounds, canEdit, onPick }: GridProps) {
               <th
                 scope="row"
                 className={cn(
-                  "sticky left-0 z-10 border-b border-r border-slate-200 bg-white px-2 py-1 text-left text-xs font-semibold text-slate-700",
-                  isWeekendDay(date) && "bg-slate-50",
-                  date === today && "bg-indigo-50",
+                  "sticky left-0 z-10 whitespace-nowrap border-b border-r border-slate-200 bg-white px-1.5 text-left text-[10px] font-semibold text-slate-700",
+                  isWeekendDay(date) && "bg-slate-100",
+                  date === today && "bg-indigo-100 text-indigo-800",
                 )}
               >
                 {formatDate(date, "EEE dd")}
@@ -658,6 +884,8 @@ function ColumnsBoard({ data, bounds, canEdit, onPick }: GridProps) {
                 return (
                   <Cell
                     key={person.id}
+                    dense
+                    cellId={`${personIndex}-${dayIndex}`}
                     cell={cell}
                     title={cellTitle(cell, person.name, date)}
                     selected={Boolean(bounds && personIndex >= bounds.p0 && personIndex <= bounds.p1 && dayIndex >= bounds.d0 && dayIndex <= bounds.d1)}
@@ -668,8 +896,13 @@ function ColumnsBoard({ data, bounds, canEdit, onPick }: GridProps) {
                   />
                 );
               })}
-              <td className="sticky right-0 z-10 border-b border-l-2 border-slate-100 border-l-slate-300 bg-slate-50 px-1.5 py-1">
-                <DayTotals totals={data.totals[date]} date={date} />
+              <td
+                className={cn(
+                  "sticky right-0 z-10 whitespace-nowrap border-b border-l-2 border-slate-100 border-l-slate-300 bg-slate-50",
+                  showTotals ? "px-1" : "w-7 px-0",
+                )}
+              >
+                {showTotals ? <DayTotals totals={data.totals[date]} date={date} nowrap /> : null}
               </td>
             </tr>
           ))}

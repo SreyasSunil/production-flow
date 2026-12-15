@@ -191,6 +191,8 @@ export type EmployeeSummary = {
   timezone: string;
   hireDate: string | null;
   avatarColor: string;
+  /** Versioned address of the crew photo, or null when there is none. */
+  photoUrl: string | null;
   notes: string | null;
   nationality: string | null;
   dateOfBirth: string | null;
@@ -328,7 +330,10 @@ export type BoardPayload = {
     id: string;
     name: string;
     color: string;
+    /** Versioned address of the crew photo, or null when there is none. */
+    photoUrl: string | null;
     designationName: string;
+    designationColor: string;
     departmentName: string;
     branchName: string | null;
     levelName: string | null;

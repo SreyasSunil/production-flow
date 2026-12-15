@@ -43,6 +43,13 @@
       "when": 1797056915649,
       "tag": "0005_board_legends_and_trips",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797064384069,
+      "tag": "0006_crew_photos",
+      "breakpoints": true
     }
   ]
 }

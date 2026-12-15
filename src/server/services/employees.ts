@@ -14,7 +14,7 @@ import {
   skills,
 } from "@/server/db/schema";
 import type { AuthUser } from "@/lib/auth";
-import { ConflictError, NotFoundError } from "@/lib/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { writeAudit } from "@/server/events";
 import { selectAssignments } from "@/server/repository";
 import { listHistory } from "@/server/services/history";
@@ -56,6 +56,7 @@ function employeeColumns() {
     timezone: employees.timezone,
     hireDate: employees.hireDate,
     avatarColor: employees.avatarColor,
+    photoUpdatedAt: employees.photoUpdatedAt,
     notes: employees.notes,
     nationality: employees.nationality,
     dateOfBirth: employees.dateOfBirth,
@@ -92,6 +93,7 @@ type EmployeeBase = {
   timezone: string;
   hireDate: string | null;
   avatarColor: string;
+  photoUpdatedAt: Date | null;
   notes: string | null;
   nationality: string | null;
   dateOfBirth: string | null;
@@ -183,6 +185,7 @@ async function enrich(db: AppDatabase, rows: EmployeeBase[]): Promise<EmployeeSu
       timezone: row.timezone,
       hireDate: row.hireDate ? String(row.hireDate).slice(0, 10) : null,
       avatarColor: row.avatarColor,
+      photoUrl: photoUrl(row.id, row.photoUpdatedAt),
       notes: row.notes,
       nationality: row.nationality,
       dateOfBirth: row.dateOfBirth ? String(row.dateOfBirth).slice(0, 10) : null,
@@ -438,6 +441,8 @@ export async function updateEmployee(
   await assertCrewAccess(db, user, id);
   const [current] = await db.select().from(employees).where(eq(employees.id, id)).limit(1);
   if (!current) throw new NotFoundError("Crew member not found.");
+  // The row is written to the audit log below; the photo itself has no place there.
+  delete (current as Partial<typeof current>).photo;
   const nextDepartmentId = (patch.departmentId as string) ?? current.departmentId;
   const nextBranchId = patch.branchId !== undefined ? (patch.branchId as string | null) : current.branchId;
   if (nextDepartmentId !== current.departmentId || nextBranchId !== current.branchId) {
@@ -506,6 +511,56 @@ export async function updateEmployee(
   // A move to a branch in another country changes which of their jobs count as travel.
   if (nextBranchId !== current.branchId) await syncTripsForEmployee(db, user.id, id);
   return getEmployeeDetail(db, user, id);
+}
+
+/* ------------------------------------------------------------------ */
+/* Photos                                                              */
+/* ------------------------------------------------------------------ */
+
+// Photos are cut to a small square in the browser before upload; this is the ceiling for the data URL.
+const MAX_PHOTO_CHARS = 400_000;
+const PHOTO_PATTERN = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+/** The photo's address carries its update time, so browsers can keep it cached until it changes. */
+export function photoUrl(employeeId: string, updatedAt: Date | string | null | undefined) {
+  if (!updatedAt) return null;
+  return `/api/employees/${employeeId}/photo?v=${new Date(updatedAt).getTime()}`;
+}
+
+export async function getEmployeePhoto(db: AppDatabase, user: AuthUser, id: string) {
+  await assertCrewAccess(db, user, id);
+  const [row] = await db.select({ photo: employees.photo }).from(employees).where(eq(employees.id, id)).limit(1);
+  const match = row?.photo?.match(/^data:(image\/[a-z]+);base64,(.+)$/);
+  if (!match) throw new NotFoundError("No photo for this crew member.");
+  return { contentType: match[1], bytes: Buffer.from(match[2], "base64") };
+}
+
+export async function setEmployeePhoto(
+  db: AppDatabase,
+  user: AuthUser,
+  id: string,
+  photo: string | null,
+  meta: RequestMeta = {},
+) {
+  await assertCrewAccess(db, user, id);
+  if (photo !== null && (photo.length > MAX_PHOTO_CHARS || !PHOTO_PATTERN.test(photo))) {
+    throw new ValidationError("Use a JPG, PNG or WebP picture. It is resized before upload; if this keeps happening, try a smaller picture.");
+  }
+  const [row] = await db
+    .update(employees)
+    .set({ photo, photoUpdatedAt: photo ? new Date() : null, updatedAt: new Date() })
+    .where(eq(employees.id, id))
+    .returning({ code: employees.employeeCode, firstName: employees.firstName, lastName: employees.lastName, photoUpdatedAt: employees.photoUpdatedAt });
+  if (!row) throw new NotFoundError("Crew member not found.");
+  await writeAudit(db, {
+    actorId: user.id,
+    action: photo ? "employee.photo_set" : "employee.photo_removed",
+    entityType: "employee",
+    entityId: id,
+    summary: `${photo ? "Updated" : "Removed"} the photo of ${row.code} — ${row.firstName} ${row.lastName}.`,
+    ...meta,
+  });
+  return { photoUrl: photoUrl(id, row.photoUpdatedAt) };
 }
 
 export async function deactivateEmployee(

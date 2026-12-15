@@ -1,5 +1,6 @@
 "use client";
 
+import { OPEN_SHORTCUTS_EVENT } from "@/lib/shortcuts";
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -199,10 +200,9 @@ export function Topbar({
                   <BookOpen className="h-4 w-4 text-slate-400" /> Quick start guide
                 </Link>
               </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/settings#shortcuts">
-                  <CircleHelp className="h-4 w-4 text-slate-400" /> Keyboard shortcuts
-                </Link>
+              <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(OPEN_SHORTCUTS_EVENT))}>
+                <CircleHelp className="h-4 w-4 text-slate-400" /> Keyboard shortcuts
+                <kbd className="ml-auto rounded border border-slate-200 px-1 font-mono text-[10px] text-slate-400">?</kbd>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem destructive onSelect={onSignOut}>

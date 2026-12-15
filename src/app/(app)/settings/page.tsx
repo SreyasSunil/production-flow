@@ -24,12 +24,9 @@ import { useSession } from "@/components/shell/session";
 import { can } from "@/components/shell/nav-config";
 import type { SettingsPayload } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { SHORTCUT_GROUPS } from "@/lib/shortcuts";
+import { ShortcutList } from "@/components/shell/shortcuts-layer";
 
-const SHORTCUTS = [
-  { keys: ["⌘", "K"], alternate: "Ctrl K", label: "Open search" },
-  { keys: ["/"], label: "Search from anywhere" },
-  { keys: ["Esc"], label: "Close dialog or search" },
-];
 
 const TIMEZONES = [
   "Asia/Qatar",
@@ -77,24 +74,10 @@ export default function SettingsPage() {
               <CardDescription>Move through CrewFlow without leaving the keyboard.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-2">
-              {SHORTCUTS.map((shortcut) => (
-                <div key={shortcut.label} className="flex items-center justify-between gap-3">
-                  <span className="text-[12px] text-slate-600">{shortcut.label}</span>
-                  <span className="flex shrink-0 items-center gap-1">
-                    {shortcut.keys.map((key) => (
-                      <kbd
-                        key={key}
-                        className="inline-flex h-5 min-w-[20px] items-center justify-center rounded border border-slate-200 bg-slate-50 px-1 font-sans text-[10px] font-semibold text-slate-500 shadow-sm"
-                      >
-                        {key}
-                      </kbd>
-                    ))}
-                  </span>
-                </div>
-              ))}
+              <ShortcutList groups={SHORTCUT_GROUPS} />
               <p className="mt-1 rounded-lg bg-slate-50 px-2.5 py-2 text-[10px] leading-relaxed text-slate-500">
-                Tip: press <Command className="inline h-3 w-3" /> K anywhere to jump to a project, crew member or
-                page.
+                Tip: press ? on any page to see this list, or <Command className="inline h-3 w-3" /> K (Ctrl K) to jump to
+                a project, crew member or page.
               </p>
             </CardContent>
           </Card>

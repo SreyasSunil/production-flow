@@ -114,7 +114,7 @@ export function Avatar({
 }: {
   name: string;
   color?: string | null;
-  size?: "xs" | "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg" | "xl";
   className?: string;
   src?: string | null;
 }) {
@@ -123,6 +123,7 @@ export function Avatar({
     sm: "h-7 w-7 text-[10px]",
     md: "h-8 w-8 text-[11px]",
     lg: "h-11 w-11 text-sm",
+    xl: "h-16 w-16 text-lg",
   };
   return (
     <AvatarPrimitive.Root

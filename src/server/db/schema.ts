@@ -341,6 +341,10 @@ export const employees = pgTable(
     emergencyContactName: varchar("emergency_contact_name", { length: 120 }),
     emergencyContactPhone: varchar("emergency_contact_phone", { length: 40 }),
     avatarColor: varchar("avatar_color", { length: 24 }).notNull().default("#6366f1"),
+    // A small square photo (resized in the browser, about 20 KB) as a data URL. It is served from its own
+    // address so lists and the status board only carry photo_updated_at, never the image itself.
+    photo: text("photo"),
+    photoUpdatedAt: timestamp("photo_updated_at", { withTimezone: true }),
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

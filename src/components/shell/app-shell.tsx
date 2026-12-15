@@ -9,6 +9,7 @@ import { apiFetch } from "@/lib/client";
 import { cn } from "@/lib/utils";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
+import { ShortcutsLayer } from "@/components/shell/shortcuts-layer";
 import { SessionProvider } from "@/components/shell/session";
 import { ALL_NAV_ITEMS, canSeeNav, type SessionUser } from "@/components/shell/nav-config";
 
@@ -69,6 +70,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
   return (
     <SessionProvider user={user}>
       <TooltipProvider delayDuration={200}>
+        <ShortcutsLayer user={user} />
         <a href="#main" className="pf-skip-link">
           Skip to content
         </a>

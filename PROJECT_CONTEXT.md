@@ -2,7 +2,7 @@
 
 > Living document. Update this file after every material change. It is the single source of truth for architecture, data model, implementation status, verification results and build notes.
 
-**Last updated:** 2026-12-12 (2.2.0 — status board, travel and visa day counter)
+**Last updated:** 2026-12-12 (2.3.0 — sheet-style board, crew photos, keyboard shortcuts)
 
 ---
 
@@ -103,7 +103,7 @@ Supporting modules:
 
 **Dialect:** PostgreSQL. **Driver:** embedded PGlite (`./data/crewflow`) by default, `pg` when `DATABASE_URL` is set. Same schema, migration and triggers for both.
 
-- Migrations: `drizzle/0000_exotic_deadpool.sql`, `drizzle/0001_pm_profile_documents_assets.sql`, `drizzle/0002_user_password_controls.sql`, `drizzle/0003_crew_records_and_visas.sql`, `drizzle/0004_drop_document_numbers.sql`, `drizzle/0005_board_legends_and_trips.sql`
+- Migrations: `drizzle/0000_exotic_deadpool.sql`, `drizzle/0001_pm_profile_documents_assets.sql`, `drizzle/0002_user_password_controls.sql`, `drizzle/0003_crew_records_and_visas.sql`, `drizzle/0004_drop_document_numbers.sql`, `drizzle/0005_board_legends_and_trips.sql`, `drizzle/0006_crew_photos.sql`
 - Runner: `scripts/migrate.ts` (`npm run db:migrate`)
 - Seed: `scripts/seed.ts` (`npm run db:seed`) — empty workspace bootstrap only (roles, a UAE branch, five hierarchy levels, four job titles, the default board codes, admin login, defaults; no projects, people or assignments)
 - Reset: `scripts/reset.ts` (`npm run db:reset`, `--no-seed` supported)
@@ -120,7 +120,7 @@ Supporting modules:
 6. `departments` — operational groups
 7. `designations` — job titles (category, managerial flag, optional department — null means shared — and hierarchy level). A name is unique within its department, and among shared titles
 8. `skills` — capability catalog
-9. `employees` — crew profiles (status, capacity, timezone, colour, nationality, date of birth, emergency contact, branch, crew type: staff / freelancer / mission visa / other)
+9. `employees` — crew profiles (status, capacity, timezone, colour, nationality, date of birth, emergency contact, branch, crew type: staff / freelancer / mission visa / other, and since 0006 an optional small photo: `photo` holds a 256 px square JPEG as a data URL, about 20 KB, and `photo_updated_at` versions its address)
 10. `employee_skills` — team skill with level / experience
 11. `employee_availability` — leave, travel, training, unavailable windows
 12. `clients`
@@ -274,7 +274,7 @@ The first admin is never a hard-coded account:
 
 ```bash
 npx tsc --noEmit     # clean
-npm test             # 67 tests / 10 files, all passing
+npm test             # 76 tests / 11 files, all passing
 npm run build        # production build succeeds
 ```
 
@@ -287,6 +287,7 @@ Test files (`tests/`):
 - `employee-records.test.ts` (4) — document expiry classification, OneDrive link hiding and audit redaction, department expiry list (active people only, soonest first), asset return auditing and date validation.
 - `crew-records.test.ts` (8) — branch and department scope on crew lists, out-of-scope crew treated as not found, visa due date (expiry vs re-entry) and per-type alert window, expiry auto-filled from validity, expiring visas respect scope, links kept out of the audit log, in-use branch / visa type can't be deleted, level reorder sorts crew by seniority, job title uniqueness per department.
 - `travel-and-board.test.ts` (11) — booking abroad adds a trip on the right visa; days add up across trips with arrival and leaving days counted (KSA-1…KSA-6); low-days warning, hard stop past the allowance and manager override with reason; single-entry and expired visas refused; trips follow their booking until edited by hand and go when it is cancelled; trips respect crew scope; board priority (typed code over trip, job and leave) with the counter kept; two-month limit and scope on typing; default codes, protected automatic codes, in-use codes can't be deleted; new permissions granted once on upgrade.
+- `crew-photos.test.ts` (9) — no photo until one is added; stored photo served with a versioned address on the profile, crew list and board (the board carries the link, never the picture); only small JPG / PNG / WebP accepted; crew scope applies; the picture never reaches the activity log; removing it brings initials back; shortcut list has unique page letters, documents the board keys, and stays quiet while typing.
 - `roles-sync.test.ts` (1) — users on retired roles move to Higher Authority; re-running is safe.
 - `passwords-and-setup.test.ts` (9) — change own password (wrong current, reuse, other sessions revoked), admin reset (temporary flag, sessions revoked, no self-reset, password never in audit), new users must change password, first-run setup once only, environment parsing and Live config checks.
 - `env-guards.test.ts` (5) — seed/reset refuse on Live; Live refuses to start without a hosted database or with a placeholder secret; no built-in session secret on Live.
@@ -342,6 +343,14 @@ Session cookie: `pf_session` (httpOnly, sameSite=lax, secure in production, 30-d
 ## 13. Build Notes & Change Log
 
 Entries from 1.1.0 onward start with the app version (see Conventions).
+
+### 2.3.0 — 2026-12-12 — Sheet-style board, crew photos, keyboard shortcuts, full screen
+- **People as columns now looks like the attendance sheet**: one narrow column (64 px) per person with their photo on top, a job title band, the name and a crew type tag (Staff, Mission, Freelance), then one short row per day. About three times as many people fit on screen.
+- **Full screen board**: a Full screen button (or **z**) covers the menu and top bar with the board, drops the page description and lets the grid use all the height left, in both layouts. It also asks the browser for real full screen on the whole page (not just the board), so dialogs and toasts, which open outside the board, still show. Esc first clears a selection, then leaves; leaving the browser's full screen leaves the board's too. If the browser refuses (some phones), the board still fills the window. Day totals stay pinned on the right; the board now loads 100 people per page.
+- **Crew photos**: hover the picture on a crew profile and click to add or change it (Remove asks first). The picture is cropped to a square and shrunk to 256 px in the browser before upload (about 20 KB), stored in the database and served from `/api/employees/<id>/photo?v=<time>` with long private caching, so lists and the board only carry the link. It shows on the board, the Crew list and the profile. Needs `employees.update` to change and respects crew scope; the picture is never written to the activity log.
+- **Keyboard shortcuts**: press **?** anywhere for the list (also in the account menu and Settings). **g** then a letter jumps to a page (c Calendar, b Status board, p Projects, r Crew, t Travel, h History, s Settings, a Administration, m My profile), only for pages the person can open. On the Status board: arrow keys move the picked day (Shift stretches it), **1–9** set the numbered code (numbers show on the code buttons), **Del** clears typed codes, **,** and **.** change month, **t** goes back to this month, **l** switches the layout, **f** jumps to the crew search and **z** turns full screen on or off. Shortcuts never fire while typing in a box or when a dialog is open. All shortcuts live in `src/lib/shortcuts.ts`, which feeds the help dialog and Settings.
+- Migration `0006_crew_photos.sql` adds `employees.photo` and `employees.photo_updated_at`; it runs on the next start.
+- Tests: 76 across 11 files (new `crew-photos.test.ts`).
 
 ### 2.2.0 — 2026-12-12 — Status board, travel and visa days (M3)
 - **Status board** (Schedule → Status board): one cell per person per day for a month. Jobs fill in with the project's **board code** (or its project code), approved leave and training with their codes, and trips with TRAVEL / ARRIVING / RETURN. Anyone with `board.update` clicks a day (shift-click for a range or several people) and types a code such as WH or OFF, with an optional note; a typed code wins, and "Clear typed code" brings CrewFlow's value back. Daily totals per category (on a job, warehouse, travelling, off, leave, sick, nothing planned) count everyone matching the filters. They show as small chips (only categories with anyone in them; hover for every number) in one row pinned to the bottom of the rows layout, or one column pinned to the right of the sheet layout, so they stay in view with hundreds of crew. Layout switches between people as rows and people as columns (like the old sheet); the choice is remembered per browser.

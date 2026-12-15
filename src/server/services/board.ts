@@ -1,5 +1,6 @@
 import { and, asc, eq, gte, ilike, inArray, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import type { AppDatabase } from "@/server/db/client";
+import { photoUrl } from "./employees";
 import {
   branches,
   crewDayStatus,
@@ -84,8 +85,10 @@ export async function getBoard(db: AppDatabase, user: AuthUser, filters: BoardFi
       firstName: employees.firstName,
       lastName: employees.lastName,
       color: employees.avatarColor,
+      photoUpdatedAt: employees.photoUpdatedAt,
       crewType: employees.crewType,
       designationName: designations.name,
+      designationColor: designations.color,
       departmentName: departments.name,
       branchName: branches.name,
       levelName: crewLevels.name,
@@ -277,7 +280,9 @@ export async function getBoard(db: AppDatabase, user: AuthUser, filters: BoardFi
         id: person.id,
         name: `${person.firstName} ${person.lastName}`,
         color: person.color,
+        photoUrl: photoUrl(person.id, person.photoUpdatedAt),
         designationName: person.designationName,
+        designationColor: person.designationColor,
         departmentName: person.departmentName,
         branchName: person.branchName,
         levelName: person.levelName,
